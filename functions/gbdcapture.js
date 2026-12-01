@@ -29,6 +29,7 @@ const PC_WAIT_MS = 230000;   // PC 를 기다리는 상한(함수 300초 안쪽 
 const OCR_URL = process.env.SMO_OCR_URL_OVERRIDE   // 에뮬레이터 시험 때만(.env.local)
   || `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 const GBD_CREW = "FSuECLq2EanaXSrBQxdz";   // crewsV2 근손실방지단
+const SMO_UIDS = ["NMW79TlxMPbE0zYeTxpIZdR25y33", "kakao_5076159038"];   // 12-01 대표 — 근방단 운영진(포뇨·송희연 · 앱 크루 페이지 가입 전). index.html SMO_UIDS 와 같게
 const ADMIN_EMAILS = ["dyrhl4321@gmail.com"];
 const isAdminReq = (req) => !!(req.auth && req.auth.token && req.auth.token.email_verified !== false && ADMIN_EMAILS.includes(String(req.auth.token.email || "")));
 const db = () => getFirestore();
@@ -110,7 +111,7 @@ async function ocr(key, buf) {
 }
 
 async function canUse(req) {
-  if (isAdminReq(req)) return true;
+  if (isAdminReq(req) || SMO_UIDS.includes(req.auth.uid)) return true;
   const c = await db().collection("crewsV2").doc(GBD_CREW).get();
   return c.exists && CL.canModerate(c.data(), req.auth.uid);
 }
@@ -140,7 +141,7 @@ async function upsert(uid, m, people) {
         hostUid: uid, memberUids: mem, title: m.title || "근방단 정모", exerciseType: m.type, centerId: null, location: m.place || "",
         scheduledAt: m.startMs, startedAt: null, endedAt: null, expiresAt: m.startMs + 4 * 3600 * 1000,
         capacity: Math.max(m.cap || 0, mem.length + extAll.length, 2), level: "mid", oneLineMemo: m.cost ? ("비용 " + m.cost).slice(0, 40) : "",
-        img: null, joinMode: "open", ...L.feeParse(m.cost), status: "recruiting", source: "somoim", smoCost: m.cost || "",
+        img: null, joinMode: "approval", ...L.feeParse(m.cost), status: "recruiting", source: "somoim", smoCost: m.cost || "",
         extNames: extAll, hostRewarded: false, createdAt: FieldValue.serverTimestamp(), smoAt: now, smoJoined: m.joined || 0,
       });
     } else {
