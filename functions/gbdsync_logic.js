@@ -47,7 +47,7 @@ function oursFromMembers(members, nameOf) {
     const m = members[uid];
     const name = nameOf[uid];
     if (!name || !isLive(m)) return;
-    const st = Object.assign({ pay: !!m.paid }, SQ2GBD[checkState(m)] || {});
+    const st = Object.assign({ pay: !!(m.paid || m.regular) }, SQ2GBD[checkState(m)] || {});
     const c = code(st);
     if (!(name in out) || out[name] === BLANK) out[name] = c;
   });

@@ -138,6 +138,8 @@ async function syncOnce(sid, links) {
     if ((Number(s.scheduledAt) || 0) < SYNC_FROM) return "skip-old";
     if (!links.active[s.hostUid] && !(await isAdminUid(s.hostUid))) return "skip-host";   // 근방단 사람·관리자가 연 스쿼드가 아니다
   }
+  // 12-02 근방단 명부에 있는 사람이 연 벙 = 근방단 벙 표시(앱이 기존회원 칩을 이 벙에서만 보여 준다). gbd 는 SQ_KEYS 에 없어 트리거가 다시 안 돈다
+  if (links.active[s.hostUid] && s.gbd !== true) await sRef.update({ gbd: true }).catch((e) => console.warn("gbd mark", sid, e.message));
   const mSnap = await sRef.collection("members").get();
   const members = {}; mSnap.forEach((d) => { members[d.id] = d.data(); });
   const meta = L.squadMeta(s);
@@ -220,7 +222,7 @@ async function resyncUid(uids) {
 // --- 트리거: 관련 칸이 바뀐 쓰기에만 뛴다(지각 판정·채팅 수 같은 건 무시) ---
 const pick = (o, ks) => JSON.stringify(ks.map((k) => (o ? o[k] : undefined)));
 const SQ_KEYS = ["hostUid", "scheduledAt", "location", "title", "feeAmount", "status"];
-const MEM_KEYS = ["status", "checkinType", "checkedIn", "paid"];
+const MEM_KEYS = ["status", "checkinType", "checkedIn", "paid", "regular"];
 const scheduledOf = (ev) => {
   const a = ev.data.after && ev.data.after.exists ? ev.data.after.data() : null;
   const b = ev.data.before && ev.data.before.exists ? ev.data.before.data() : null;
