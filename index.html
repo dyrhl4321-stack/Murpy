@@ -98,7 +98,7 @@
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.4.0/kakao.min.js" crossorigin="anonymous" async onload="window._kakaoSdkInit && window._kakaoSdkInit()" onerror="window._kakaoSdkLoaded && window._kakaoSdkLoaded(false)"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script>
-window._SW_V = '1285';
+window._SW_V = '1286';
 // ★11-03 동아리별 가입 세기 — start.html 이 넘긴 ?ref=<코드>(또는 utm_campaign)를 첫 방문에 저장해 둔다(먼저 온 값 우선).
 //   가입(온보딩 완료) 때 users.signupCampaign 에 딱 한 번 기록한다(_obSignupCampaign). 이미 가입한 사람 문서는 안 건드린다.
 //   값은 영문 소문자·숫자·밑줄만, 30자까지.
@@ -34557,6 +34557,19 @@ window.loadNotificationsFirestore = async () => {
           ${!n.read ? '<div style="width:8px;height:8px;border-radius:50%;background:#3D7EFF;flex-shrink:0"></div>' : ''}
         </div>`;
       }
+      if (n.type === 'squad_apply') {
+        return `<div class="card" style="display:flex;gap:12px;align-items:center;opacity:${n.read?0.5:1};cursor:pointer" onclick="window.markFirebaseNotifRead('${safeId}');closePanel('notif-panel');window.openSquadDetail&&window.openSquadDetail('${String(n.postId || '').replace(/[^A-Za-z0-9_-]/g, '')}')">
+          <div style="width:34px;height:34px;border-radius:50%;background:none;border:1.5px solid rgba(61,126,255,0.55);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#3D7EFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5h5L11 22l8.5-11.5h-5z"/></svg>
+          </div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13px;line-height:1.6;color:#ddd;margin-bottom:2px"><b>${safeNick}</b>님이 <b>${safeText}</b>에 참가를 신청했어요</div>
+            <div style="font-size:11px;color:#7aa8ff;margin-bottom:2px">눌러서 승인하기</div>
+            <div style="font-size:11px;color:#444">${time}</div>
+          </div>
+          ${!n.read ? '<div style="width:8px;height:8px;border-radius:50%;background:#3D7EFF;flex-shrink:0"></div>' : ''}
+        </div>`;
+      }
       if (n.type === 'room_visit') {
         return `<div class="card" style="display:flex;gap:12px;align-items:center;opacity:${n.read?0.5:1}" onclick="window.markFirebaseNotifRead('${safeId}');closePanel('notif-panel');window.openUserProfile&&window.openUserProfile('${safeFromUid}','${safeNickJs}','')">
           <div style="width:34px;height:34px;border-radius:50%;background:none;border:1.5px solid rgba(61,126,255,0.55);display:flex;align-items:center;justify-content:center;flex-shrink:0">
@@ -43234,6 +43247,7 @@ window.joinSquad = async function (sid) {
   try {
     if (!window._mwMyNick) { try { const us = await getDoc(doc(db,'users',user.uid)); window._mwMyNick = (us.exists() && us.data().nickname) || '머피'; } catch(e){} }
     const cfg = window.getMyCharacter ? window.getMyCharacter() : null;
+    let host = '', title = '', waiting = false;
     await runTransaction(db, async tx => {
       const sRef = doc(db,'squads',sid); const snap = await tx.get(sRef);
       if (!snap.exists()) throw new Error('없는 스쿼드예요');
@@ -43243,7 +43257,8 @@ window.joinSquad = async function (sid) {
       const _wh = d.expiresAt || d.scheduledAt || 0;
       if (_wh && _wh < Date.now()) throw new Error('종료된 스쿼드예요');
       if ((d.memberUids||[]).includes(user.uid)) throw new Error('이미 참가중이에요');
-      const instant = d.joinMode !== 'approval';
+      const instant = d.joinMode !== 'approval' || d.hostUid === user.uid;   // 방장은 자기 벙(캡처 벙)에 승인 없이 들어간다
+      host = d.hostUid; title = d.title; waiting = !instant;
       if (instant && (d.memberUids||[]).length >= d.capacity) throw new Error('정원이 찼어요');
       const mRef = doc(db,'squads',sid,'members',user.uid);
       const prevMember = await tx.get(mRef);
@@ -43258,7 +43273,12 @@ window.joinSquad = async function (sid) {
         ...(prior && prior.staff === true && prior.status !== 'accepted' ? {staff: false} : {}),
         joinedAt: serverTimestamp() }, {merge: true});
     });
-    showToast('참가 완료!');
+    showToast(waiting ? '참가 신청을 보냈어요' : '참가 완료!');
+    // 12-02 방장에게 신청 알림 — 문서 id 고정 = 다시 신청해도 푸시는 한 번(알림함엔 새로 뜬다). 실패해도 신청은 유효
+    if (waiting && host) setDoc(doc(db,'notifications','sqa_' + host + '_' + user.uid + '_' + sid), {
+      toUid: host, fromUid: user.uid, fromNickname: window._mwMyNick || '머피', type: 'squad_apply',
+      postId: sid, squadId: sid, postText: title || '스쿼드', read: false, createdAt: serverTimestamp()
+    }).catch(e => console.warn('squad_apply', e));
     return true;                          // 초대 수락 흐름이 성공 여부를 알아야 방으로 보낸다
   } catch(e) { showToast(e.message || '참가 실패'); return false; }
 };

@@ -112,6 +112,7 @@ function compose(n) {
                body: post ? `${who}님이 "${post}"에 초대했어요`
                           : `${who}님이 스쿼드에 초대했어요` };
 
+    case "squad_apply":
     case "crew_apply":
       return { title: "🙋 참가 신청",
                body: post ? `${who}님이 "${post}"에 신청했어요`
