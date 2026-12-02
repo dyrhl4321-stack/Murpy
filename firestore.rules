@@ -166,9 +166,12 @@ service cloud.firestore {
     }
 
     match /feed/{postId} {
-      allow read: if true;
+      // ★12-02 운동 인증 사진은 회원끼리만(운영진 현정 의견). 임시 계정도 로그인이라 읽힌다.
+      allow read: if signedIn();
       // ★11-24 작성자(userId)를 남으로 적어 남 이름으로 글을 쓰던 길도 막는다
-      allow create: if signedIn() && request.resource.data.get('userId', '') == request.auth.uid && cleanFields(['userName'], ['photoURL', 'userPhoto']);
+      // ★12-02 '나만 보기'(vis == 'me') 글은 여기에 사진을 못 싣는다 — 사진·글은 feedPrivate 에만
+      allow create: if signedIn() && request.resource.data.get('userId', '') == request.auth.uid && cleanFields(['userName'], ['photoURL', 'userPhoto'])
+        && (request.resource.data.get('vis', 'all') != 'me' || request.resource.data.get('photoURL', '') == '');
       // ★2026-08-25 — 예전엔 `allow update: if signedIn()` 이었다. 좋아요 카운터 때문에 열어둔
       //   것인데 **필드 제한이 없어서 아무나 남의 인증글 내용을 통째로 바꿀 수 있었다.**
       //   작성자·관리자는 전부, 남은 카운터와 신고 표시만 건드린다.
@@ -181,7 +184,7 @@ service cloud.firestore {
       allow delete: if ownsDoc() || isAdmin();
 
       match /comments/{commentId} {
-        allow read: if true;
+        allow read: if signedIn();
         allow create: if signedIn() && request.resource.data.get('userId', '') == request.auth.uid && cleanFields(['userName'], ['userPhoto']);
         // 신고 표시(reportedBy)는 비작성자도 남겨야 한다. 대신 **그 필드만** 열어 준다.
         allow update: if ownsDoc() || isAdmin()
@@ -189,6 +192,14 @@ service cloud.firestore {
                 .hasOnly(['likes', 'likedBy', 'reportedBy']));
         allow delete: if ownsDoc() || isAdmin();
       }
+    }
+
+    // ★12-02 '나만 보기' 인증글의 사진·글. feed/{같은 id} 와 짝. 본인(과 관리자)만 읽고 쓴다.
+    match /feedPrivate/{postId} {
+      allow read, delete: if ownsDoc() || isAdmin();
+      allow create: if signedIn() && request.resource.data.get('userId', '') == request.auth.uid && cleanFields(['userId'], ['photoURL']);
+      allow update: if ownsDoc() && request.resource.data.get('userId', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']);
     }
 
     // ===== 대숲 =====
