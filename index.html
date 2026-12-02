@@ -98,7 +98,7 @@
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.4.0/kakao.min.js" crossorigin="anonymous" async onload="window._kakaoSdkInit && window._kakaoSdkInit()" onerror="window._kakaoSdkLoaded && window._kakaoSdkLoaded(false)"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script>
-window._SW_V = '1288';
+window._SW_V = '1289';
 // ★11-03 동아리별 가입 세기 — start.html 이 넘긴 ?ref=<코드>(또는 utm_campaign)를 첫 방문에 저장해 둔다(먼저 온 값 우선).
 //   가입(온보딩 완료) 때 users.signupCampaign 에 딱 한 번 기록한다(_obSignupCampaign). 이미 가입한 사람 문서는 안 건드린다.
 //   값은 영문 소문자·숫자·밑줄만, 30자까지.
@@ -17320,8 +17320,7 @@ onAuthStateChanged(auth, async (user) => {
     window._mwIdle(function () { if (window.loadCentersFirestore) window.loadCentersFirestore(); }, 2500);
     if (window.startNotifListener) window.startNotifListener(user.uid);
     if (window.initPush) window.initPush(user.uid);
-    // 알림을 받을 수 있는데 안 켜둔 사람에게만 한 줄 (위 _pushBarMaybe 설명)
-    setTimeout(function () { window._pushBarMaybe && window._pushBarMaybe(); }, 4000);
+    // ★12-02 로그인 직후 알림 카드는 뺐다 — 필요한 순간에 묻는다(window._pushAsk)
     // 로그인 상태: 로고 잠깐만 보여주고 빠르게 진입
     setTimeout(() => { if (typeof dismissLanding === 'function') dismissLanding(); }, 500);
     // 초대 링크로 들어온 정식 계정은 그 스쿼드로 바로 보낸다(게스트는 닉네임 저장 후에 간다)
@@ -22315,13 +22314,17 @@ window._storeNudgeGo = function (store) {
 // ★11-23 대표 "UI 존나 AI 슬롭 티 나고 위치도 애매 · 박스·버튼·위치 다" → 떠 있는 작은 카드 + 테두리 버튼을 버리고
 //   **카카오·애플 로그인 시트처럼** 아래에서 올라오는 시트 + 꽉 찬 큰 버튼 두 개로 바꿨다.
 //   내 폰 쪽 스토어 버튼이 위로 온다(아이폰 = App Store 먼저, 그 외 = Google Play 먼저).
-setTimeout(function snTry() {
+// ★12-02 함수로 뺐다 — 알림이 필요한 순간(_pushAsk)에 알림 기능 없는 브라우저 탭이면 "앱에서는 알림이 와요"로 부른다.
+//   auto(첫 3.5초 자동)일 때만 고정 화면 위인지 보고 미룬다. 순간 호출은 채팅·스쿼드 화면(고정) 위에서 부르니 바로 띄운다.
+window._storeNudgeShow = function (title, sub, auto) {
   try {
     // 화면 한가운데를 고정 화면(스플래시·온보딩·소개·게임·방 등)이 덮고 있으면 지금은 띄우지 않는다 —
     //   그 뒤에 깔리거나 하던 걸 끊는다. 평범한 탭 화면으로 돌아왔을 때 띄운다.
-    let cov = document.elementFromPoint((window.innerWidth || 390) / 2, (window.innerHeight || 800) / 2);
-    for (; cov && cov !== document.body; cov = cov.parentElement) {
-      if (getComputedStyle(cov).position === 'fixed') { setTimeout(snTry, 2000); return; }
+    if (auto) {
+      let cov = document.elementFromPoint((window.innerWidth || 390) / 2, (window.innerHeight || 800) / 2);
+      for (; cov && cov !== document.body; cov = cov.parentElement) {
+        if (getComputedStyle(cov).position === 'fixed') { setTimeout(function () { window._storeNudgeShow(title, sub, true); }, 2000); return; }
+      }
     }
     if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) return;
     if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers['push-token']) return;   // 아이폰 앱 껍데기
@@ -22339,15 +22342,16 @@ setTimeout(function snTry() {
     el.innerHTML = '<div class="sn-dim" onclick="window._storeNudgeOff()"></div>'
       + '<div class="sn-sheet" role="dialog" aria-label="머피 앱 받기"><i class="sn-grab"></i>'
       + '<img class="sn-icon" src="./apple-touch-180.png?v=607" alt="">'
-      + '<b class="sn-title">머피는 앱에서 더 편해요</b>'
-      + '<span class="sn-sub">알림도 받고 화면도 더 넓게 써요</span>'
+      + '<b class="sn-title">' + (title || '머피는 앱에서 더 편해요') + '</b>'
+      + '<span class="sn-sub">' + (sub || '알림도 받고 화면도 더 넓게 써요') + '</span>'
       + (ios ? apple + play : play + apple)
       + '<button class="sn-later" onclick="window._storeNudgeOff()">웹으로 계속 볼게요</button></div>';
     document.body.appendChild(el);
     document.body.classList.add('nudge-on');
     el.offsetHeight; setTimeout(function () { el.classList.add('on'); }, 30);   // 붙인 뒤 한 박자 → 올라오는 동작
   } catch (e) {}
-}, 3500);
+};
+setTimeout(function () { window._storeNudgeShow('', '', true); }, 3500);
 window._tennisEnd = function (s) {
   cancelAnimationFrame(window._tennisRaf); window._tennisRaf = 0;
   const score = window.tennisScore(s);
@@ -25987,6 +25991,7 @@ window.sendLike = async (toUid, toName, toPhoto, skipConfirm, free) => {
       //   피드에서 보냈든 매칭 탭에서 보냈든, 어디서 보내도 같은 상태가 되어야 한다.
       window.relMark && window.relMark(toUid, 'sent');
       showToast(_letter ? '민준이가 편지를 들고 뛰어갔어요!' : '같이 운동하자고 보냈어요! 상대도 수락하면 매칭돼요');
+      window._pushAsk('like', 1800);   // ★12-02 상대가 받으면 알려준다 — 이때 알림을 묻는다
       // 편지는 상대에게 알림으로 — 민준이가 전한다("우리 형/누나가 좋아요를 보냈어요!")
       if (_letter) { try { const _g = (window._cachedProfile || {}).gender; await _sendNotif(toUid, 'minjun_like', { text: _letter, rel: _g === '여성' ? '누나' : '형' }); } catch (e) {} }
     }
@@ -26724,21 +26729,43 @@ window._pushSettingPaint = function () {
 };
 window._pushBarHide = function (forever) {
   const b = document.getElementById('push-card'); if (b) b.remove();
-  if (forever) { try { localStorage.setItem('murpy_push_bar_off', '1'); } catch (e) {} }
+  // ★12-02 '나중에' = 영원히 끄기였다(그래서 알림 켠 사람 9%). 이제 띄울 때 _pushAsk 가 횟수·시각을 적고, 닫기는 닫기만 한다.
 };
 // ★작은 하단 바 → **큰 카드**로 바꿈 (대표 8-15:
 //   "하단부 말고, 콜드스타트 로그인 창·머피월드 입장 광고창처럼 크게").
 //   로그인 화면(login-method-modal)과 **같은 골격**이다 — 가운데 큰 그림, 바닥에 큰 버튼.
 //   새 모양을 또 만들지 않는다(이 앱에서 반복된 지적이다).
-window._pushBarMaybe = function () {
+// ★12-02 대표 승인: 로그인 4초 뒤(아무것도 안 본 사람)에 묻던 걸 없애고, **알림이 필요한 순간**에 그 이유로 묻는다.
+//   feed 오운완 직후 · like 매칭 신청 직후 · squad 참가/만들기 직후 · chat 채팅 보낸 직후. 3일 간격 · 최대 3번.
+//   (docs/superpowers/specs/2026-12-02-push-ask-moments-design.md)
+window._pushAskOk = (r, now, perm) => perm === 'default' && !(r && Number(r.n) >= 3) && !(r && Number(r.at) && now - Number(r.at) < 3 * 864e5);
+const _PUSH_ASK_WHY = {
+  feed: '누가 좋아요 누르면<br>바로 알려드릴게요',
+  like: '상대가 받으면<br>바로 알려드릴게요',
+  squad: '참가 승인·방 톡을 놓치지 않게<br>알려드릴게요',
+  chat: '답장 오면<br>바로 알려드릴게요'
+};
+window._pushAsk = function (reason, delayMs) {
+  setTimeout(function () {
+    try {
+      if (!window.currentUser || document.getElementById('push-card')) return;
+      const why = _PUSH_ASK_WHY[reason] || _PUSH_ASK_WHY.feed;
+      const nh = _nativePush();
+      if (!nh && !('Notification' in window)) {
+        // 알림 기능이 없는 곳 — 브라우저 탭(아이폰 사파리 등)이면 앱 설치 시트로. 아이폰 앱 1.0 껍데기·홈 화면 앱은 방법이 없으니 조용히.
+        if (!_nativeShell()) window._storeNudgeShow && window._storeNudgeShow('앱에서는 알림이 와요', why.replace('<br>', ' '));
+        return;
+      }
+      if (nh && !window._nativePushState) return;           // 앱이 권한 상태를 아직 안 알려줬으면 넘어간다
+      let rec = null; try { rec = JSON.parse(localStorage.getItem('murpy_push_ask') || 'null'); } catch (e) {}
+      if (!window._pushAskOk(rec, Date.now(), nh ? _nativePushPerm() : Notification.permission)) return;
+      try { localStorage.setItem('murpy_push_ask', JSON.stringify({ n: (Number(rec && rec.n) || 0) + 1, at: Date.now() })); } catch (e) {}
+      _pushCardShow(why);
+    } catch (e) {}
+  }, delayMs || 900);
+};
+const _pushCardShow = function (why) {
   try {
-    if (document.getElementById('push-card')) return;
-    if (localStorage.getItem('murpy_push_bar_off')) return;
-    if (!window.currentUser) return;
-    const nh = _nativePush();
-    if (!nh && !('Notification' in window)) return;       // 브라우저 탭은 안내해도 방법이 없다
-    if (nh && !window._nativePushState) return;           // 앱이 권한 상태를 아직 안 알려줬으면 넘어간다
-    if ((nh ? _nativePushPerm() : Notification.permission) !== 'default') return;    // 이미 허용/거부한 사람은 건드리지 않는다
     const el = document.createElement('div');
     el.id = 'push-card';
     el.style.cssText = 'position:fixed;inset:0;z-index:40005;background:#0a0a0a;display:flex;flex-direction:column;padding:0 32px;box-sizing:border-box;overflow:hidden';
@@ -26749,7 +26776,7 @@ window._pushBarMaybe = function () {
       +   '<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#3D7EFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:22px"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
       +   '<div style="font-size:21px;font-weight:800;color:#fff;letter-spacing:-0.5px;margin-bottom:10px">알림을 켜주세요</div>'
       +   '<div style="font-size:13.5px;color:rgba(255,255,255,.45);line-height:1.85">'
-      +     '매칭, 내 글 좋아요, 스쿼드 소식을<br>앱을 안 열어도 바로 알 수 있어요'
+      +     why
       +   '</div>'
       // ★10-19 대표 "버튼이 너무 하단부에 쳐박혀" — 버튼을 바닥이 아니라 설명 바로 아래, 화면 가운데 묶음 안에 둔다
       +   '<div style="width:100%;max-width:340px;margin-top:36px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box">'
@@ -33409,9 +33436,10 @@ window.submitFeedPost = async function() {
       if (!localStorage.getItem('murpy_credit_intro')) {
         localStorage.setItem('murpy_credit_intro', '1');
         setTimeout(window.murpyFirstGuide, 2700); // 축하(2.4s) 닫힌 뒤 자연스럽게 이어짐
-      }
+      } else window._pushAsk('feed', 3200);   // ★12-02 축하(2.4s) 끝난 뒤. 선물·첫 안내가 뜨는 회차는 겹치니 건너뛴다(다음 순간에 묻는다)
     } else {
       showToast(_priv ? '✓ 나만 보기로 남겼어요 · 내 프로필에서 볼 수 있어요' : '✓ 올라갔어요!');
+      window._pushAsk('feed', 1600);
     }
     // 라이브 바만 조용히 갱신한다. 피드 본문은 위에서 새 글 한 장만 추가했으므로 다시 그리지 않는다.
     renderHomeLiveBar();
@@ -35372,6 +35400,7 @@ window.sendChatFirestore = async () => {
     if (window._currentChatPartner) {
       _sendNotif(window._currentChatPartner, 'chat', { chatId, text: text.substring(0, 40) }, nickname, myPhoto);
     }
+    window._pushAsk('chat', 1200);   // ★12-02 답장이 오면 알려준다 — 이때 알림을 묻는다
   } catch(e) { console.error('send error:', e); showToast('전송 실패'); }
 };
 
@@ -42552,6 +42581,7 @@ window._sqSubmitCreate = async function () {
     try { await updateDoc(doc(db,'users',user.uid), { 'hostStats.hosted': increment(1) }); } catch(e) {}
     const p = document.getElementById('sq-create'); if (p) p.remove();
     showToast('스쿼드가 열렸어요!');
+    window._pushAsk('squad', 1500);
     window.renderSquadPage();
     window.openSquadDetail && window.openSquadDetail(dRef.id);
   } catch(e) { console.error(e); showToast('생성 실패 — 다시 시도해주세요'); btn.disabled = false; btn.textContent = '스쿼드 열기'; }
@@ -43348,6 +43378,7 @@ window.joinSquad = async function (sid) {
         joinedAt: serverTimestamp() }, {merge: true});
     });
     showToast(waiting ? '참가 신청을 보냈어요' : '참가 완료!');
+    window._pushAsk('squad', 1500);   // ★12-02 승인·방 톡 알림이 필요한 순간
     // 12-02 방장에게 신청 알림 — 문서 id 고정 = 다시 신청해도 푸시는 한 번(알림함엔 새로 뜬다). 실패해도 신청은 유효
     if (waiting && host) setDoc(doc(db,'notifications','sqa_' + host + '_' + user.uid + '_' + sid), {
       toUid: host, fromUid: user.uid, fromNickname: window._mwMyNick || '머피', type: 'squad_apply',
