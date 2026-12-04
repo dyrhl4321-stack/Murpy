@@ -194,6 +194,17 @@ service cloud.firestore {
       }
     }
 
+    // ★12-04 비회원 홈 피드 = 모자이크 미리보기(대표 "텅텅 비어 보임 · 모자이크로만"). 인증 사진을 12×15 로 줄인 data URL 만 둔다
+    //   — 원본 주소·글·이름은 없다(얼굴 못 알아봄). feed/{같은 id} 와 짝. 누구나 읽고, 본인만 만들고 지운다. 수정 없음.
+    match /feedTeaser/{postId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.get('userId', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly(['userId', 't', 'type', 'createdAt'])
+        && request.resource.data.t is string && request.resource.data.t.size() < 3000
+        && request.resource.data.t.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+      allow delete: if ownsDoc() || isAdmin();
+    }
+
     // ★12-02 '나만 보기' 인증글의 사진·글. feed/{같은 id} 와 짝. 본인(과 관리자)만 읽고 쓴다.
     match /feedPrivate/{postId} {
       allow read, delete: if ownsDoc() || isAdmin();

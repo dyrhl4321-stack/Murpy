@@ -98,7 +98,7 @@
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.4.0/kakao.min.js" crossorigin="anonymous" async onload="window._kakaoSdkInit && window._kakaoSdkInit()" onerror="window._kakaoSdkLoaded && window._kakaoSdkLoaded(false)"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script>
-window._SW_V = '1290';
+window._SW_V = '1291';
 // ★11-03 동아리별 가입 세기 — start.html 이 넘긴 ?ref=<코드>(또는 utm_campaign)를 첫 방문에 저장해 둔다(먼저 온 값 우선).
 //   가입(온보딩 완료) 때 users.signupCampaign 에 딱 한 번 기록한다(_obSignupCampaign). 이미 가입한 사람 문서는 안 건드린다.
 //   값은 영문 소문자·숫자·밑줄만, 30자까지.
@@ -27787,6 +27787,26 @@ function _prependUploadedFeedPost(post) {
   window._feedPostCache[post._id] = post;
 }
 
+// ★12-04 인증 사진 → 12×15 모자이크 data URL(비회원 홈 피드용). 이 크기면 얼굴·글씨를 알아볼 수 없다. 실패하면 null
+window._feedTeaserData = function (blob) {
+  return new Promise(function (done) {
+    if (!blob) return done(null);
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = function () {
+      try {
+        const W = 12, H = 15, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const sw = img.naturalWidth, sh = img.naturalHeight, r = Math.max(W / sw, H / sh);
+        const cw = W / r, ch = H / r;
+        c.getContext('2d').drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, W, H);
+        const t = c.toDataURL('image/jpeg', 0.7);
+        done(t.length < 3000 ? t : null);
+      } catch (e) { done(null); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    img.src = url;
+  });
+};
 // 새 글 사진을 모달 뒤에서 먼저 디코딩한다. 최대 1.2초만 기다리고 실패해도 게시 성공은 유지한다.
 function _warmFeedPhoto(url) {
   if (!url) return Promise.resolve();
@@ -27814,13 +27834,27 @@ async function loadFeed() {
   if (window.renderFeedFilterBar) window.renderFeedFilterBar();
   // ★12-02 운동 인증 사진은 회원끼리만 본다(서버 규칙도 로그인만 읽기). 비로그인에겐 잠금 안내 + 오늘 인원 집계만.
   if (!window.currentUser) {
-    feedEl.innerHTML = `<div style="text-align:center;padding:56px 24px">
+    const _lock = `<div style="text-align:center;padding:56px 24px">
       <div style="display:flex;justify-content:center;margin-bottom:14px"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
       <div style="font-size:15px;color:rgba(255,255,255,0.75);font-weight:700;margin-bottom:6px">운동 인증 사진은 회원끼리만 봐요</div>
       <div style="font-size:12.5px;color:rgba(255,255,255,0.38);line-height:1.6;margin-bottom:20px">가입하면 다른 사람 인증을 보고<br>내 인증도 남길 수 있어요</div>
       <button onclick="window.memberGate&&window.memberGate('운동 인증 사진은 회원만 볼 수 있어요')" style="background:#3D7EFF;border:none;color:#fff;border-radius:12px;padding:12px 24px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit">로그인하고 보기</button>
     </div>`;
+    feedEl.innerHTML = _lock;
     renderHomeLiveBar();
+    // ★12-04 텅 빈 잠금 화면 대신 최근 인증을 모자이크로 깔아 '사람들이 실제로 쓰는 곳'으로 보이게(대표 "텅텅 비어 보임", 콜드스타트)
+    getDocs(query(collection(db, 'feedTeaser'), orderBy('createdAt', 'desc'), limit(18))).then(function (sn) {
+      if (window.currentUser || !sn || sn.size < 3) return;
+      const tiles = sn.docs.map(function (d) { return d.data().t; }).filter(function (t) { return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t || ''); });
+      if (tiles.length < 3) return;
+      feedEl.innerHTML = '<div style="position:relative;margin:0 0 8px">'
+        + '<div aria-hidden="true" style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px">'
+        + tiles.map(function (t) { return '<div style="aspect-ratio:4/5;background:#111 url(' + t + ') center/cover;image-rendering:pixelated"></div>'; }).join('')
+        + '</div>'
+        + '<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,10,10,0.15) 0%,rgba(10,10,10,0.55) 60%,rgba(10,10,10,0.9) 100%)"></div>'
+        + '<div style="position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(14,14,16,0.82);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.1);border-radius:18px">' + _lock + '</div>'
+        + '</div>';
+    }).catch(function () {});
     return;
   }
   const filtered = !!window._feedFilter;
@@ -27893,6 +27927,7 @@ window.confirmDeletePost = async () => {
   if (!postId) return;
   try {
     await deleteDoc(doc(db, 'feed', postId));
+    deleteDoc(doc(db, 'feedTeaser', postId)).catch(() => {});    // ★12-04 비회원용 모자이크도 같이
     deleteDoc(doc(db, 'feedPrivate', postId)).catch(() => {});   // 나만 보기 글이었으면 사진·글도 같이 지운다(없으면 조용히 실패)
     if (window._upFeedCache && window.currentUser) window._upFeedCache.delete(window.currentUser.uid);
     closeModal('delete-post-confirm');
@@ -33426,6 +33461,10 @@ window.submitFeedPost = async function() {
     const newPostRef = doc(collection(db, 'feed'));
     if (_priv) await setDoc(doc(db, 'feedPrivate', newPostRef.id), { userId: user.uid, photoURL: json.data.url, text, camText, createdAt: serverTimestamp() });
     await setDoc(newPostRef, postData);
+    // ★12-04 비회원 홈 피드용 모자이크(12×15). 실패해도 게시는 그대로다
+    if (!_priv) window._feedTeaserData(file).then(function (t) {
+      if (t) return setDoc(doc(db, 'feedTeaser', newPostRef.id), { userId: user.uid, t: t, type: postData.type, createdAt: serverTimestamp() });
+    }).catch(function () {});
     if (window._upFeedCache) window._upFeedCache.delete(user.uid);
     // 서버 timestamp를 기다리며 전체 피드를 재조회하지 않는다. 현재 화면에는 방금으로 보이면 충분하고,
     // 다음 정상 로드에서 Firestore timestamp로 자연스럽게 교체된다.
