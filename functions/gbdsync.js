@@ -287,6 +287,10 @@ async function patchMember(m, f) {
   const t = j && j.writeResults && j.writeResults[0] && j.writeResults[0].updateTime;
   if (t) m._updateTime = t;   // 같은 실행에서 한 멤버를 두 번 고쳐도 전제조건이 맞게
 }
+// ★12-08 신입 병아리 새로 넣기 — 문서 이름 = 실명(명부앱과 같은 규칙). 이미 있으면 Conflict
+function createMember(f) {
+  return commit({ update: { name: docName("gbd_members/" + f.name), fields: enc(f).mapValue.fields }, currentDocument: { exists: false } });
+}
 function linkMember(m, uid, nick, how, alts) {
   const f = { murpyUid: uid, murpyNick: nick || "", murpyNone: false, murpyAlts: alts || [] };
   f[how] = new Date().toISOString();
@@ -298,6 +302,7 @@ exports.smoPromote = smoPromote;
 exports.isAdminUid = isAdminUid;
 exports.gbdMembers = gbdMembers;
 exports.linkMember = linkMember;
+exports.createMember = createMember;
 exports.patchMember = patchMember;
 exports.Conflict = Conflict;
 exports.syncSquad = syncSquad;

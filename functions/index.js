@@ -619,6 +619,61 @@ const gbdlink = require("./gbdlink.js");
 exports.gbdLinkHourly = gbdlink.gbdLinkHourly;
 exports.gbdAsk = gbdlink.gbdAsk;
 exports.gbdClaim = gbdlink.gbdClaim;
+// ★12-08 근방단 벙 링크로 들어온 임시계정 — 실명+출생년도로 명부에 잇고, 같은 사람의 옛 임시계정을 합친다
+//   대표: "같은 놈이 임시계정 만들어서 같은 이름으로 계속 쳐 · 같은 사람이 3개" · 신입은 명부에 병아리(type new)로 넣어 출석이 출첵앱에 넘어가게.
+//   위험(대표에게 알림): 남의 실명+출생년도를 알면 그 사람의 옛 **임시계정** 기록을 가져온다. 정식 회원 계정은 안 건드린다(member → 로그인 유도).
+exports.gbdGuestName = onCall({ region: "asia-northeast3" }, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "login");
+  if (((req.auth.token || {}).firebase || {}).sign_in_provider !== "anonymous") throw new HttpsError("failed-precondition", "guest only");
+  const d = req.data || {};
+  const name = String(d.name || "").replace(/\s+/g, ""), yy = String(d.yy || "");
+  if (!/^[가-힣]{2,5}$/.test(name) || !/^\d{2}$/.test(yy)) throw new HttpsError("invalid-argument", "name");
+  const db = getFirestore();
+  const sSnap = await db.collection("squads").doc(String(d.sid || "x")).get();
+  if (!sSnap.exists || sSnap.data().gbd !== true) throw new HttpsError("permission-denied", "not gbd");
+  const meSnap = await db.collection("users").doc(uid).get();
+  if (!meSnap.exists || meSnap.data().guest !== true) throw new HttpsError("failed-precondition", "guest only");
+  const year = Number(yy) > 30 ? 1900 + Number(yy) : 2000 + Number(yy);
+  const nick = String(meSnap.data().nickname || "");
+  // 실명·출생년도는 users(다른 회원이 읽는 공개 문서)에 두지 않는다 — 서버만 읽는 gbdGuestNames(규칙상 앱은 못 읽음)
+  await db.collection("gbdGuestNames").doc(uid).set({ realName: name, birth: year, at: FieldValue.serverTimestamp() });
+
+  const L = require("./gbdsync_logic.js");
+  const list = await gbdsync.gbdMembers();
+  const want = new Set();
+  list.filter((m) => L.core(m.name) === L.core(name)).forEach((m) => [m.murpyUid].concat(m.murpyAlts || []).forEach((u) => u && want.add(u)));
+  const gn = {};
+  (await db.collection("gbdGuestNames").where("realName", "==", name).get()).forEach((x) => { gn[x.id] = x.data(); want.add(x.id); });
+  const live = [];
+  for (const u of want) {
+    const x = await db.collection("users").doc(u).get();
+    if (!x.exists || x.data().mergedInto || x.data().deleted) continue;
+    live.push({ uid: u, guest: x.data().guest === true, realName: (gn[u] || {}).realName, birth: (gn[u] || {}).birth });
+  }
+  const plan = L.guestNamePlan(list, name, year, uid, live);
+  if (plan.act === "member" || plan.act === "ambiguous") { console.log("gbdGuestName", uid, name, plan.act); return { ok: true, [plan.act]: true }; }
+
+  let merged = 0;
+  for (const g of plan.merge) {   // 진짜 익명 계정만 — 정식 계정(카카오 커스텀 토큰 포함)은 users.guest 가 false 라 위에서 빠진다
+    const au = await getAuth().getUser(g).catch(() => null);
+    if (!au || (au.providerData || []).length) continue;
+    merged += await _mergeGuestInto(g, uid);
+  }
+  const stamp = new Date().toISOString();
+  try {
+    if (plan.act === "link") await gbdsync.linkMember(plan.gm, uid, nick, "murpyGuestName", []);
+    else await gbdsync.createMember({ name, nickname: "", birth: year, region: "", type: "new", joinDate: L.kstDate(Date.now()), bungDate: null,
+      status: "active", memo: "머피 실명 입력으로 자동 추가(병아리)", createdAt: new Date(), murpyUid: uid, murpyNick: nick, murpyNone: false, murpyAlts: [], murpyGuestName: stamp });
+  } catch (e) {
+    if (!(e instanceof gbdsync.Conflict)) throw e;
+    console.warn("gbdGuestName conflict", name, e.message);   // 그 사이 누가 고쳤다 — 짝은 매시 연결(gbdLinkHourly)이 다시 본다
+    return { ok: true, merged, retry: true };
+  }
+  try { await gbdsync.resyncUid([uid]); } catch (e) { console.warn("gbdGuestName resync", e.message); }
+  console.log("gbdGuestName", uid, name, plan.act, "merged", merged);
+  return { ok: true, merged, linked: plan.act === "link", created: plan.act === "create" };
+});
 // ★소모임 캡처 → 근방단 스쿼드(10-27) — gbdcapture.js
 exports.gbdCapture = require("./gbdcapture.js").gbdCapture;
 exports.gbd = onCall({ region: "asia-northeast3" }, async (req) => {

@@ -176,4 +176,22 @@ function claimCheck(gm, u) {
   return "";
 }
 
-module.exports = { nrm, core, yy, nameHit, yearCmp, actScore, pickMain, surePairs, guessFor, claimCheck, FLAGS, BLANK, code, decode, checkState, isLive, kstDate, kstTime, squadMeta, oursFromMembers, mergeMeeting, untouched };
+// ★12-08 근방단 벙 링크로 들어온 임시계정이 적은 실명+출생년도 → 할 일
+//   대표: "같은 사람이 임시계정을 3개씩 만들어 중복 이름이 존나 많음" · 신입은 명부에 병아리(type new)로.
+//   gbdList = 명부 · year = 4자리 · me = 지금 uid · accts = 같은 실명 계정 + 명부에 걸린 계정 [{uid, guest, realName, birth}]
+//   → { act: 'link'|'create'|'member'|'ambiguous', gm?, merge: [합칠 옛 임시계정 uid] }
+function guestNamePlan(gbdList, realName, year, me, accts) {
+  const k = core(realName);
+  const isGuest = (u) => { const a = accts.find((x) => x.uid === u); return !!(a && a.guest); };
+  const sameGuests = accts.filter((a) => a.uid !== me && a.guest && core(a.realName) === k
+    && Number(String(a.birth || "").slice(0, 4)) === year).map((a) => a.uid);
+  const same = gbdList.filter((m) => core(m.name) === k);
+  const hits = same.filter((m) => m.status !== "removed" && (!gbdYear(m) || gbdYear(m) === year));
+  if (hits.length > 1 || (!hits.length && same.length)) return { act: "ambiguous", merge: [] };   // 동명이인·나간 사람 = 운영진 손
+  if (!hits.length) return { act: "create", merge: sameGuests };
+  const gm = hits[0], linked = [gm.murpyUid].concat(gm.murpyAlts || []).filter((u) => u && u !== me);
+  if (linked.some((u) => !isGuest(u))) return { act: "member", gm, merge: [] };   // 정식 회원 계정이 있다 → 로그인으로
+  return { act: "link", gm, merge: Array.from(new Set(linked.concat(sameGuests))) };
+}
+
+module.exports = { guestNamePlan, nrm, core, yy, nameHit, yearCmp, actScore, pickMain, surePairs, guessFor, claimCheck, FLAGS, BLANK, code, decode, checkState, isLive, kstDate, kstTime, squadMeta, oursFromMembers, mergeMeeting, untouched };
