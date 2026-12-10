@@ -630,8 +630,11 @@ exports.gbdGuestName = onCall({ region: "asia-northeast3" }, async (req) => {
   const name = String(d.name || "").replace(/\s+/g, ""), yy = String(d.yy || "");
   if (!/^[가-힣]{2,5}$/.test(name) || !/^\d{2}$/.test(yy)) throw new HttpsError("invalid-argument", "name");
   const db = getFirestore();
-  const sSnap = await db.collection("squads").doc(String(d.sid || "x")).get();
-  if (!sSnap.exists || sSnap.data().gbd !== true) throw new HttpsError("permission-denied", "not gbd");
+  // ★12-08 reg = 병아리반 등록 링크(murpy.app/gbd) — 스쿼드 없이 명부에 등록. 그 외엔 근방단 벙 링크에서만.
+  if (d.reg !== true) {
+    const sSnap = await db.collection("squads").doc(String(d.sid || "x")).get();
+    if (!sSnap.exists || sSnap.data().gbd !== true) throw new HttpsError("permission-denied", "not gbd");
+  }
   const meSnap = await db.collection("users").doc(uid).get();
   if (!meSnap.exists || meSnap.data().guest !== true) throw new HttpsError("failed-precondition", "guest only");
   const year = Number(yy) > 30 ? 1900 + Number(yy) : 2000 + Number(yy);
@@ -664,7 +667,7 @@ exports.gbdGuestName = onCall({ region: "asia-northeast3" }, async (req) => {
   try {
     if (plan.act === "link") await gbdsync.linkMember(plan.gm, uid, nick, "murpyGuestName", []);
     else await gbdsync.createMember({ name, nickname: "", birth: year, region: "", type: "new", joinDate: L.kstDate(Date.now()), bungDate: null,
-      status: "active", memo: "머피 실명 입력으로 자동 추가(병아리)", createdAt: new Date(), murpyUid: uid, murpyNick: nick, murpyNone: false, murpyAlts: [], murpyGuestName: stamp });
+      status: "active", memo: d.reg === true ? "병아리반 등록 링크로 자동 추가(병아리)" : "머피 실명 입력으로 자동 추가(병아리)", createdAt: new Date(), murpyUid: uid, murpyNick: nick, murpyNone: false, murpyAlts: [], murpyGuestName: stamp });
   } catch (e) {
     if (!(e instanceof gbdsync.Conflict)) throw e;
     console.warn("gbdGuestName conflict", name, e.message);   // 그 사이 누가 고쳤다 — 짝은 매시 연결(gbdLinkHourly)이 다시 본다
@@ -677,7 +680,8 @@ exports.gbdGuestName = onCall({ region: "asia-northeast3" }, async (req) => {
 // ★소모임 캡처 → 근방단 스쿼드(10-27) — gbdcapture.js
 exports.gbdCapture = require("./gbdcapture.js").gbdCapture;
 exports.gbd = onCall({ region: "asia-northeast3" }, async (req) => {
-  if (!_isAdminReq(req)) throw new HttpsError("permission-denied", "admin only");
+  // ★12-10 관리자 + 근방단 크루장·운영진(소모임 캡처와 같은 기준) — 스쿼드 '근방단 앱으로' 보내기
+  if (!_isAdminReq(req) && !(req.auth && await require("./gbdcapture.js").canUse(req))) throw new HttpsError("permission-denied", "gbd staff only");
   const d = req.data || {};
   const op = String(d.op || "");
   if (op === "list") {

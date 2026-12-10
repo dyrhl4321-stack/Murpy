@@ -9,7 +9,7 @@
 '나만 보기'(vis=me)·사진 없는 글·신고 누적으로 가려진 글은 건너뛴다. 이미 있으면 건드리지 않는다.
 """
 import io, sys, json, base64, urllib.request
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFilter
 sys.path.insert(0, __import__('os').path.dirname(__file__))
 from gcloud_oauth import get_token
 
@@ -28,9 +28,11 @@ def api(url, body=None, method=None):
 def teaser(photo_url):
     raw = urllib.request.urlopen(urllib.request.Request(photo_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read()
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
-    im = ImageOps.fit(im, (40, 50), Image.LANCZOS)
-    b = io.BytesIO(); im.save(b, 'JPEG', quality=70)
-    t = 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
+    im = ImageOps.fit(im, (64, 80), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.8))   # 12-05 대표 "모자이크 말고 흐림" — 가우시안 흐림(운동 장면은 보이고 얼굴은 안 보이는 정도)
+    for qv in (55, 45, 35, 25):
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=qv)
+        t = 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
+        if len(t) < 3000: break
     assert len(t) < 3000, len(t)   # 규칙 상한과 같이
     return t
 

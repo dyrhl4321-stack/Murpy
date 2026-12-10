@@ -289,3 +289,4 @@ exports.gbdCapture = onCall({ region: REGION, secrets: [GEMINI], timeoutSeconds:
 
 // 시험용(실제 AI 재현 스크립트가 같은 프롬프트·스키마를 쓴다) — 함수로 배포되지 않는다(index.js 는 gbdCapture 만 가져간다)
 exports._smo = { SCHEMA, PROMPT, MODEL };
+exports.canUse = canUse;   // 12-10 index.js gbd(근방단 앱으로 보내기)도 같은 운영진 기준

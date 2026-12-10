@@ -98,7 +98,7 @@
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.4.0/kakao.min.js" crossorigin="anonymous" async onload="window._kakaoSdkInit && window._kakaoSdkInit()" onerror="window._kakaoSdkLoaded && window._kakaoSdkLoaded(false)"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script>
-window._SW_V = '1293';
+window._SW_V = '1294';
 // ★11-03 동아리별 가입 세기 — start.html 이 넘긴 ?ref=<코드>(또는 utm_campaign)를 첫 방문에 저장해 둔다(먼저 온 값 우선).
 //   가입(온보딩 완료) 때 users.signupCampaign 에 딱 한 번 기록한다(_obSignupCampaign). 이미 가입한 사람 문서는 안 건드린다.
 //   값은 영문 소문자·숫자·밑줄만, 30자까지.
@@ -15305,7 +15305,7 @@ function _renderComposeVisUI() {
   const a = document.getElementById('cvis-all'), b = document.getElementById('cvis-me'), h = document.getElementById('cvis-hint');
   if (a) a.style.cssText = me ? off : on;
   if (b) b.style.cssText = me ? on : off;
-  if (h) h.textContent = me ? '피드에 안 올라가고 내 프로필에서만 보여요 · 오늘 인증은 그대로 돼요' : '로그인한 회원에게만 보여요';
+  if (h) h.textContent = me ? '피드에 안 올라가고 내 프로필에서만 보여요 · 오늘 인증은 그대로 돼요' : '피드에 올라가요 · 누구나 볼 수 있어요';
 }
 function initCompose() {
   window._composeType = 'workout';
@@ -16997,6 +16997,10 @@ window.emailAuth = async function (mode) {
 window._sqInviteSid = (function () {
   try { return new URLSearchParams(location.search).get('sq') || ''; } catch (e) { return ''; }
 })();
+// ★12-08 근방단 병아리반 등록 링크 — murpy.app/gbd → /?gbd=1 . 스쿼드 없이 실명·출생년도로 명부(멤버스)에 등록
+window._gbdReg = (function () {
+  try { return new URLSearchParams(location.search).has('gbd'); } catch (e) { return false; }
+})();
 // 머피룸 초대 링크 — https://murpy.app/?room=<주인uid>
 // ★스쿼드(?sq=)와 같은 자리에서 읽는다. 판정하는 곳이 여럿이라 한 번만 읽어 들고 있어야 한다.
 // ★★그림 공유 링크(?art=주인uid_그림id).
@@ -17397,6 +17401,9 @@ window.currentUser = null;
       // 계정 갈아타는 중 — 로그인 모달이 이미 떠 있다. 시트를 다시 얹지 않는다.
       window._sqSkipEnterSheet = false;
       setTimeout(() => { if (typeof dismissLanding === 'function') dismissLanding(); }, 400);
+    } else if (window._gbdReg) {
+      // 근방단 등록 링크 — 온보딩 대신 등록 시트(아래 _gbdReg 타이머가 띄운다)
+      setTimeout(() => { if (typeof dismissLanding === 'function') dismissLanding(); }, 400);
     } else if (typeof showSplashOnboarding === 'function' && !localStorage.getItem('murpy_splash_done')) {
       // 비로그인: 온보딩 미완료자만 온보딩 표시. 이미 봤으면(건너뛰기/완료) 바로 홈 둘러보기로
       setTimeout(() => showSplashOnboarding(), 1700);
@@ -17497,6 +17504,17 @@ if (window._sqInviteSid) {
     if (u && !u.isAnonymous) { window.openSquadDetail && window.openSquadDetail(window._sqInviteSid); }
     else if (window.sqEnterChoice) { window.sqEnterChoice(window._sqInviteSid, !!u); }
   }, 2200);
+}
+if (window._gbdReg) {
+  setTimeout(async function () {
+    try { if (typeof dismissLanding === 'function') dismissLanding(); } catch (e) {}
+    if (document.getElementById('guest-nick')) return;
+    const u = auth.currentUser;
+    if (u && !u.isAnonymous) { showToast('이미 머피 회원이시네요 · 근방단 명부 연결은 운영진이 해 드려요'); return; }
+    window._guestJustStarted = true;
+    if (u) { if (window.guestAskNick) window.guestAskNick(); return; }
+    try { await signInAnonymously(auth); } catch (e) { showToast('잠시 후 다시 눌러 주세요'); }   // onAuthStateChanged → guestAskNick
+  }, 1500);
 }
 
 // ★실패 사유를 사람이 읽을 수 있게 짜낸다.
@@ -18137,7 +18155,7 @@ function _relTime(sec) {
 //   ①사진을 4:5 로 자르지 않고 원본 비율 그대로 + 탭하면 확대(대표가 요구한 '확대해서 보는 창')
 //   ②작성자 줄을 눌러도 프로필을 다시 열지 않는다 — 이 화면은 이미 그 사람 프로필에서 들어왔다
 //   ③아래 구분선 없음(카드 한 장만 놓인다)
-window._phMark = function () { return '<span class="ph-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>회원 전용 · 저장 금지</span>'; };
+window._phMark = function () { return '<span class="ph-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>저장 금지</span>'; };
 function buildPostHTML(p, opts) {
   const _detail = !!(opts && opts.detail);
   const time = p.createdAt ? _relTime(p.createdAt.seconds) : '방금';
@@ -27832,31 +27850,7 @@ async function loadFeed() {
   const sentinel = document.getElementById('feed-sentinel');
   if (sentinel) sentinel.innerHTML = '';
   if (window.renderFeedFilterBar) window.renderFeedFilterBar();
-  // ★12-02 운동 인증 사진은 회원끼리만 본다(서버 규칙도 로그인만 읽기). 비로그인에겐 잠금 안내 + 오늘 인원 집계만.
-  if (!window.currentUser) {
-    const _lock = `<div style="text-align:center;padding:56px 24px">
-      <div style="display:flex;justify-content:center;margin-bottom:14px"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-      <div style="font-size:15px;color:rgba(255,255,255,0.75);font-weight:700;margin-bottom:6px">운동 인증 사진은 회원끼리만 봐요</div>
-      <div style="font-size:12.5px;color:rgba(255,255,255,0.38);line-height:1.6;margin-bottom:20px">가입하면 다른 사람 인증을 보고<br>내 인증도 남길 수 있어요</div>
-      <button onclick="window.memberGate&&window.memberGate('운동 인증 사진은 회원만 볼 수 있어요')" style="background:#3D7EFF;border:none;color:#fff;border-radius:12px;padding:12px 24px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit">로그인하고 보기</button>
-    </div>`;
-    feedEl.innerHTML = _lock;
-    renderHomeLiveBar();
-    // ★12-04 텅 빈 잠금 화면 대신 최근 인증을 모자이크로 깔아 '사람들이 실제로 쓰는 곳'으로 보이게(대표 "텅텅 비어 보임", 콜드스타트)
-    getDocs(query(collection(db, 'feedTeaser'), orderBy('createdAt', 'desc'), limit(18))).then(function (sn) {
-      if (window.currentUser || !sn || sn.size < 3) return;
-      const tiles = sn.docs.map(function (d) { return d.data().t; }).filter(function (t) { return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t || ''); });
-      if (tiles.length < 3) return;
-      feedEl.innerHTML = '<div style="position:relative;margin:0 0 8px">'
-        + '<div aria-hidden="true" style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px">'
-        + tiles.map(function (t) { return '<div style="aspect-ratio:4/5;background:#111 url(' + t + ') center/cover;image-rendering:pixelated"></div>'; }).join('')
-        + '</div>'
-        + '<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,10,10,0.15) 0%,rgba(10,10,10,0.55) 60%,rgba(10,10,10,0.9) 100%)"></div>'
-        + '<div style="position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(14,14,16,0.82);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.1);border-radius:18px">' + _lock + '</div>'
-        + '</div>';
-    }).catch(function () {});
-    return;
-  }
+  // ★12-05 운동 인증 사진 = 비회원도 본다(대표 "회원 아니어도 볼 수 있게"). 12-02 잠금·12-04 모자이크 미리보기 걷어냄
   const filtered = !!window._feedFilter;
   // 캐시-우선: 필터 없을 때만 직전 첫 페이지 캐시 사용
   if (!filtered && feedFirstPageCache && feedFirstPageCache.length) {
@@ -32827,6 +32821,10 @@ window.guestAskNick = async function () {
   //   (거의 전원이 첫 방문이라 대부분은 그대로 쓰는 게 맞다)
   let el = document.getElementById('guest-nick'); if (el) el.remove();
   getDoc(doc(db, 'users', user.uid)).then(function (snap) {
+    if (snap.exists() && snap.data().nickname && window._gbdReg) {
+      const ni = document.getElementById('guest-nick-in'); if (ni && !ni.value) ni.value = snap.data().nickname;
+      return;
+    }
     if (snap.exists() && snap.data().nickname) {
       const cur = document.getElementById('guest-nick');
       // 사람이 벌써 뭔가 치고 있으면 뺏지 않는다
@@ -32842,9 +32840,18 @@ window.guestAskNick = async function () {
   el.style.cssText = 'position:fixed;inset:0;z-index:40020;background:rgba(0,0,0,.86);display:flex;justify-content:center;padding:26px;overflow-y:auto;-webkit-overflow-scrolling:touch';
   el.innerHTML = `
     <div style="width:100%;max-width:340px;margin:auto;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:24px 22px;text-align:center">
-      <div style="font-size:18px;font-weight:800;margin-bottom:7px">반가워요!</div>
+      <div style="font-size:18px;font-weight:800;margin-bottom:7px">${window._gbdReg ? '근방단 등록' : '반가워요!'}</div>
+      ${window._gbdReg ? `<div style="text-align:left;background:rgba(122,168,255,.08);border:1px solid rgba(122,168,255,.3);border-radius:12px;padding:12px 13px;margin-bottom:14px;font-size:12.5px;line-height:1.65;color:rgba(255,255,255,.85)">
+        <b style="color:#7aa8ff">왜 등록하나요?</b><br>근방단 벙 참석·출석은 머피로 기록돼요.<br>한 번 등록해 두면 출석이 근방단 명부에 자동으로 올라가요.<br><b style="color:#F5C24B">등록 안 하면 벙에 나와도 출석이 안 남아요.</b>
+        <div style="margin-top:8px;color:rgba(255,255,255,.6)">① 소모임 닉네임 그대로 ② 실명·출생년도 ③ 체크하고 등록 — 10초면 끝</div></div>` : ''}
       <div style="font-size:12.5px;color:rgba(255,255,255,.5);line-height:1.65;margin-bottom:18px">
         <span id="guest-lead">오늘은 <b style="color:#cfd6e6">이름만</b> 정하면 바로 시작해요</span><br>가입은 나중에 하셔도 돼요</div>
+      <!-- ★12-08 근방단 벙만 — 대표 "닉네임 소모임이랑 통일 · 강조의 강조". 운영진이 소모임 명단과 맞춰 보는 이름이라
+           노란 경고 상자 + 아래 확인 체크까지 해야 시작된다. 다른 모임엔 안 뜬다. -->
+      <div id="guest-smo-warn" style="display:none;background:rgba(245,194,75,.12);border:2px solid #F5C24B;border-radius:14px;padding:13px 12px;margin-bottom:10px">
+        <div style="font-size:15.5px;font-weight:900;color:#F5C24B">⚠️ 닉네임 = 소모임 닉네임 그대로</div>
+        <div style="font-size:12.5px;color:#fff;line-height:1.6;margin-top:6px">소모임에서 쓰는 닉네임과<br><b style="color:#F5C24B;text-decoration:underline">한 글자도 다르지 않게</b> 적어 주세요<br><span style="color:rgba(255,255,255,.6)">다르면 운영진이 누군지 못 알아봐요</span></div>
+      </div>
       <input id="guest-nick-in" maxlength="12" placeholder="닉네임" autocomplete="off"
         style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px;color:#fff;font-size:15px;text-align:center;outline:none;font-family:inherit;margin-bottom:8px">
       <!-- ★공지를 안 읽고 아무 이름이나 적고 들어오는 걸 막는다(대표 8-14).
@@ -32857,7 +32864,7 @@ window.guestAskNick = async function () {
            다른 데서 이 시트를 재사용할 때 이 문구가 같이 따라 나오면 무슨 소린지 알 수 없다.
            ★UI 를 재사용하는 것과 **문구까지 재사용하는 것은 다르다.** 문법(상자·버튼·간격)만
              빌리고 말은 그 화면 것으로 새로 쓴다. -->
-      ${window._sqInviteSid ? `<div id="guest-real-hint" style="font-size:11.5px;color:rgba(255,255,255,.45);line-height:1.55;margin-bottom:10px">
+      ${(window._sqInviteSid || window._gbdReg) ? `<div id="guest-real-hint" style="font-size:11.5px;color:rgba(255,255,255,.45);line-height:1.55;margin-bottom:10px">
         <b style="color:#F5C24B">실명</b>으로 적어주세요<br>
         참석 확인을 하는 사람이 알아볼 수 있어야 해요</div>` : ''}
       <!-- ★12-08 근방단 벙(squad.gbd)만 — 닉네임은 편하게, 실명+출생년도는 따로. 서버(gbdGuestName)가 명부에 잇고
@@ -32868,27 +32875,34 @@ window.guestAskNick = async function () {
         <input id="guest-yy-in" maxlength="2" inputmode="numeric" placeholder="출생년도 2자리" autocomplete="off"
           style="flex:1;min-width:0;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px 8px;color:#fff;font-size:14px;text-align:center;outline:none;font-family:inherit">
       </div>
+      <label id="guest-smo-ok-wrap" style="display:none;align-items:center;justify-content:center;gap:8px;background:rgba(245,194,75,.08);border:1px solid rgba(245,194,75,.5);border-radius:12px;padding:11px;margin-bottom:12px;font-size:13px;font-weight:800;color:#F5C24B;cursor:pointer">
+        <input type="checkbox" id="guest-smo-ok" style="width:18px;height:18px;accent-color:#F5C24B;margin:0">소모임 닉네임과 똑같이 적었어요</label>
       <!-- ★캐릭터 몸통은 성별로 정해진다. 안 물으면 전원 남캐로 시작한다(여자 게스트는 남캐로 굳는다).
            탭 한 번이라 이탈이 늘지 않고, 정식 가입자와 같은 규칙이 된다. -->
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <button id="guest-g-m" onclick="window.guestPickGender('남성')" style="flex:1;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:12px 0;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit">남성</button>
         <button id="guest-g-f" onclick="window.guestPickGender('여성')" style="flex:1;background:rgba(255,255,255,.07);color:#fff;border:none;border-radius:12px;padding:12px 0;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit">여성</button>
       </div>
-      <button onclick="window.guestSaveNick()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit">시작하기</button>
+      <button onclick="window.guestSaveNick()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit">${window._gbdReg ? '등록하기' : '시작하기'}</button>
     </div>`;
   document.body.appendChild(el);
   window._guestGender = '남성';
   window._guestGbdSid = null;
-  if (window._sqInviteSid) {
-    const _sid = window._sqInviteSid;
-    getDoc(doc(db, 'squads', _sid)).then(function (s) {
-      if (!s.exists() || s.data().gbd !== true) return;
+  const _gbdOpen = function (_sid) {
       const box = document.getElementById('guest-gbd'), hint = document.getElementById('guest-real-hint');
       if (!box) return;
       window._guestGbdSid = _sid;
       box.style.display = 'flex';
-      const lead = document.getElementById('guest-lead'); if (lead) lead.innerHTML = '닉네임과 <b style="color:#cfd6e6">실명</b>만 적으면 바로 시작해요';
-      if (hint) hint.innerHTML = '닉네임은 편하게 · <b style="color:#F5C24B">실명·출생년도</b>는 출석 확인용이에요<br>다른 회원에겐 안 보여요';
+      ['guest-smo-warn', 'guest-smo-ok-wrap'].forEach(function (id) { const e = document.getElementById(id); if (e) e.style.display = id === 'guest-smo-warn' ? 'block' : 'flex'; });
+      const ni = document.getElementById('guest-nick-in'); if (ni) ni.placeholder = '소모임 닉네임 (똑같이)';
+      const lead = document.getElementById('guest-lead'); if (lead) lead.innerHTML = '<b style="color:#cfd6e6">소모임 닉네임</b>과 <b style="color:#cfd6e6">실명</b>만 적으면 바로 시작해요';
+      if (hint) hint.innerHTML = '<b style="color:#F5C24B">실명·출생년도</b>는 출석 확인용이에요<br>다른 회원에겐 안 보여요';
+  };
+  if (window._gbdReg) _gbdOpen('reg');
+  else if (window._sqInviteSid) {
+    const _sid = window._sqInviteSid;
+    getDoc(doc(db, 'squads', _sid)).then(function (s) {
+      if (s.exists() && s.data().gbd === true) _gbdOpen(_sid);
     }).catch(function () {});
   }
   setTimeout(function () { const i = document.getElementById('guest-nick-in'); if (i) i.focus(); }, 150);
@@ -32908,6 +32922,7 @@ window.guestSaveNick = async function () {
   const _yy = ((document.getElementById('guest-yy-in') || {}).value || '').trim();
   if (_gbdSid && !/^[가-힣]{2,5}$/.test(_real)) { showToast('실명을 한글로 적어 주세요'); return; }
   if (_gbdSid && !/^\d{2}$/.test(_yy)) { showToast('출생년도는 두 자리로 적어 주세요 (예: 97)'); return; }
+  if (_gbdSid && !(document.getElementById('guest-smo-ok') || {}).checked) { showToast('소모임 닉네임과 똑같이 적었는지 확인하고 체크해 주세요'); return; }
   try {
     // ★onboardingComplete 를 켜둔다 — 안 켜면 다음 접속 때 무거운 온보딩이 뜬다.
     //   guest:true 는 나중에 '프로필 만들기'를 권할 때 쓰는 표식이다.
@@ -32933,10 +32948,28 @@ window.guestSaveNick = async function () {
     }
     if (_gbdSid) {
       try {
-        const r = ((await httpsCallable(getFunctions(app, 'asia-northeast3'), 'gbdGuestName')({ sid: _gbdSid, name: _real, yy: _yy })) || {}).data || {};
+        const _arg = _gbdSid === 'reg' ? { reg: true, name: _real, yy: _yy } : { sid: _gbdSid, name: _real, yy: _yy };
+        const r = ((await httpsCallable(getFunctions(app, 'asia-northeast3'), 'gbdGuestName')(_arg)) || {}).data || {};
         if (r.member) showToast('이미 머피 회원이에요 · 로그인하면 기록이 이어져요');
+        else if (r.ambiguous) showToast('같은 이름이 있어 운영진이 확인 후 연결해 드려요');
         else if (r.merged) showToast('예전에 들어왔던 기록을 이어 붙였어요');
-      } catch (e) { console.warn('gbdGuestName', e); }   // 실패해도 입장은 막지 않는다 — 짝은 운영진이 이어 줄 수 있다
+      } catch (e) {
+        console.warn('gbdGuestName', e);
+        // 등록 링크는 등록이 목적이라 실패를 삼키지 않는다 — 시트를 남겨 다시 누르게
+        if (_gbdSid === 'reg') { showToast('등록이 안 됐어요 · 잠시 후 다시 눌러 주세요'); return; }
+      }
+      if (_gbdSid === 'reg') {
+        const g = document.getElementById('guest-nick'); if (g) g.remove();
+        if (typeof dismissLanding === 'function') dismissLanding();
+        const done = document.createElement('div'); done.id = 'gbd-reg-done';
+        done.style.cssText = 'position:fixed;inset:0;z-index:40020;background:rgba(0,0,0,.86);display:flex;justify-content:center;align-items:center;padding:26px';
+        done.innerHTML = `<div style="width:100%;max-width:340px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:26px 22px;text-align:center">
+          <div style="font-size:34px;margin-bottom:6px">✅</div><div style="font-size:18px;font-weight:800;margin-bottom:10px">근방단 등록 완료</div>
+          <div style="font-size:13px;color:rgba(255,255,255,.7);line-height:1.7;margin-bottom:18px">벙 참석할 땐 <b style="color:#fff">정산방 맨 위 고정 링크</b>로 들어오면 돼요.<br>지금 이 폰으로 들어오면 기록이 그대로 이어져요.</div>
+          <button onclick="document.getElementById('gbd-reg-done').remove()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit">확인</button></div>`;
+        document.body.appendChild(done);
+        return;
+      }   // 실패해도 입장은 막지 않는다 — 짝은 운영진이 이어 줄 수 있다
     }
     const el = document.getElementById('guest-nick'); if (el) el.remove();
     window._guestGoSquad();
@@ -33144,27 +33177,43 @@ window.guestNudge = function () {
 //     그 창의 구글은 googleLoginOrLink, 카카오는 linkWithCredential 로 이미 **연결**이라
 //     uid 가 유지되고 오늘 스쿼드·범프 기록이 그대로 따라온다.
 //   스쿼드당 한 번만 뜬다 — 다시 들어올 때마다 뜨면 그게 곧 이탈이다.
-window.sqGuestOutro = function (sid, mem) {
+// ★12-03 대표 A안: 8-14 '벙 끝' 창은 손님 0명에게 떴다 — 손님이 낀 스쿼드는 아무도 '운동 종료'를 안 눌러 active 로 남았다.
+//   → 벙 시각 2시간 뒤면 끝난 걸로 본다(_sqOutroDue) + 범프 직후에도 이 창을 쓴다(bumpClose).
+//   권하는 이유 = '다음 벙 알림'. 서버 squadOpened(squad_again)가 이미 지난 참가자에게 보내고,
+//   앱에서 새로 가입해도 guestMerge/claimGuest 가 memberUids 를 옮겨서 그대로 받는다.
+window._sqOutroDue = (st, sched, now) => ['completed', 'cancelled', 'expired'].includes(st) || (sched > 0 && now > sched + 2 * 36e5);
+window.sqGuestOutro = function (sid, mem, hostUid) {
   if (!(window.isTempAccount && window.isTempAccount())) return;
   const key = 'murpy_sq_outro_' + sid;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
   if (document.getElementById('sq-outro')) return;
   const me = (auth.currentUser || {}).uid;
   const met = Object.keys(mem || {}).filter(u => u !== me && mem[u].checkedIn).length;
+  const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const hn = hostUid && hostUid !== me && mem && mem[hostUid] && mem[hostUid].nickname;
+  const who = hn ? '<b style="color:#cfd6e6">' + esc(hn) + '</b>님이' : '이 벙 여신 분이';
+  // 앱 안(껍데기·홈화면 앱)이면 스토어 버튼은 뜻이 없다 — 계정 만들기 하나만
+  const inApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
+    || !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers['push-token']);
+  const close = "document.getElementById('sq-outro').remove();";
+  const btn = 'width:100%;border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:800;cursor:pointer;font-family:inherit';
   const el = document.createElement('div');
   el.id = 'sq-outro';
   el.style.cssText = 'position:fixed;inset:0;z-index:40030;background:rgba(0,0,0,.86);display:flex;align-items:center;justify-content:center;padding:26px';
   el.innerHTML = `
     <div style="width:100%;max-width:330px;background:#0d1016;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px 22px;text-align:center">
-      <div style="font-size:17px;font-weight:800;margin-bottom:6px">오늘 운동 어떠셨어요?</div>
+      <div style="font-size:17px;font-weight:800;margin-bottom:6px">오늘 출석했어요</div>
       <div style="font-size:12.5px;color:rgba(255,255,255,.5);line-height:1.7;margin-bottom:16px">
-        오늘 <b style="color:#3dde7c">출석 ✓</b>${met ? ` · <b style="color:#cfd6e6">${met}명</b>과 범프했어요` : ''}</div>
+        <b style="color:#3dde7c">출석 ✓</b>${met ? ` · <b style="color:#cfd6e6">${met}명</b>과 범프했어요` : ''}</div>
       <div style="font-size:12.5px;color:rgba(255,255,255,.5);line-height:1.7;margin-bottom:20px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)">
-        지금은 <b style="color:#F5C24B">임시 계정</b>이라<br>앱을 지우면 오늘 기록이 사라져요.<br>
-        계정을 만들면 <b style="color:#cfd6e6">출석·범프 기록이 그대로</b> 남아요.</div>
-      <button onclick="document.getElementById('sq-outro').remove();openModal('login-method-modal')"
-        style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:800;cursor:pointer;font-family:inherit">기록 남기기</button>
-      <button onclick="document.getElementById('sq-outro').remove()" style="background:none;border:none;color:rgba(255,255,255,.35);font-size:12.5px;padding:13px 0 0;cursor:pointer;font-family:inherit">나중에 할게요</button>
+        ${who} 다음 벙을 열면 알려드려요.<br>
+        지금은 <b style="color:#F5C24B">임시 계정</b>이라 알림을 못 받아요.<br>
+        계정을 만들면 <b style="color:#cfd6e6">오늘 출석 기록도 그대로</b> 남아요.</div>
+      ${inApp ? '' : `<button onclick="${close}try{localStorage.removeItem('pwa_nudge_at')}catch(e){}window._storeNudgeShow('앱에서 알림 받기','앱에서 계정을 만들면 오늘 출석 기록도 옮겨져요')"
+        style="${btn};background:var(--accent);color:#fff;margin-bottom:9px">앱 받고 알림 받기</button>`}
+      <button onclick="${close}openModal('login-method-modal')"
+        style="${btn};${inApp ? 'background:var(--accent);color:#fff' : 'background:rgba(255,255,255,.08);color:#fff'}">${inApp ? '계정 만들고 알림 받기' : '여기서 계정 만들기'}</button>
+      <button onclick="${close}" style="background:none;border:none;color:rgba(255,255,255,.35);font-size:12.5px;padding:13px 0 0;cursor:pointer;font-family:inherit">나중에 할게요</button>
     </div>`;
   document.body.appendChild(el);
 };
@@ -43105,8 +43154,8 @@ window._sqRenderDetailInner = function () {
   // ★스쿼드가 끝나는 순간, 임시 계정에게 계정을 권한다 (대표 8-14, 근방단 유입의 시작점).
   //   이 화면은 onSnapshot 이라 호스트가 '운동 종료'를 누르면 참가자 폰에서 바로 이 줄을 지난다.
   //   출석까지 한 사람만 부른다 — 오늘 남길 기록이 있는 사람에게만 말이 되는 제안이다.
-  if (done && me && window.isTempAccount && window.isTempAccount()
-      && mem[me] && mem[me].checkedIn) { window.sqGuestOutro && window.sqGuestOutro(s.id, mem); }
+  if (me && window._sqOutroDue(s.status, s.scheduledAt, now) && window.isTempAccount && window.isTempAccount()
+      && mem[me] && mem[me].checkedIn) { window.sqGuestOutro && window.sqGuestOutro(s.id, mem, s.hostUid); }
   // 출석은 됐는데 헬스장 도장이 빠진 사람(범프 순간 GPS 실패)은 오늘 스쿼드 화면을 열 때 한 번 더 조용히 시도한다.
   if (!done && me && s.centerId && mem[me] && mem[me].checkedIn && !window['_sqStampRetry_' + s.id]
       && new Date(s.scheduledAt).toDateString() === new Date().toDateString()) {
@@ -43414,7 +43463,7 @@ window._sqRenderDetailInner = function () {
     <div style="display:flex;align-items:center;gap:8px;margin:2px 2px 6px">
       <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,.5);flex:1">스쿼드 멤버 <span style="color:#fff">${_joinedUids.length + _ext.length}</span>/${s.capacity}</div>
       ${(typeof isAdmin === 'function' && isAdmin() && s.id !== 'preview') ? `<button onclick="window.sqMergeOpen&&window.sqMergeOpen('${s.id}')" style="flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.7);border-radius:10px;padding:5px 10px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit">같은 사람 합치기</button>` : ''}
-      ${(typeof isAdmin === 'function' && isAdmin() && s.id !== 'preview') ? `<button onclick="window.gbdSendOpen&&window.gbdSendOpen('${s.id}')" style="flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.7);border-radius:10px;padding:5px 10px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit">근방단 앱으로</button>` : ''}
+      ${(((typeof isAdmin === 'function' && isAdmin()) || (auth.currentUser && (window._gbdHosts || []).includes(auth.currentUser.uid))) && s.id !== 'preview') ? `<button onclick="window.gbdSendOpen&&window.gbdSendOpen('${s.id}')" style="flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.7);border-radius:10px;padding:5px 10px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit">근방단 앱으로</button>` : ''}
       ${isHost ? `<button onclick="window.sqStaffPicker&&window.sqStaffPicker('${s.id}')" style="flex-shrink:0;background:none;border:1px solid rgba(255,111,181,.5);color:#FF6FB5;border-radius:10px;padding:5px 10px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit">운영진 임명</button>` : ''}
     </div>
     ${card(rows || '<div style="padding:14px;text-align:center;color:rgba(255,255,255,.3);font-size:12px">아직 아무도 없어요</div>')}
@@ -44529,7 +44578,8 @@ window._gbdLinkAct = async function (act, gbdName, uid) {
 const SQ2GBD = { present: { attend: true }, late: { late: true }, cancel: { cancel: true }, absent: { absent: true } };
 const _gbdStatLabel = st => st.absent ? '불참' : st.cancel ? '취소' : st.late ? '지각' : st.attend ? '출석' : '미체크';
 window.gbdSendOpen = async function (sid) {
-  if (typeof isAdmin !== 'function' || !isAdmin()) { showToast('관리자만 쓸 수 있어요'); return; }
+  // ★12-10 대표 "다유너스·포뇨·내꿈은피지커·송희연 허용" — 관리자 + 근방단 크루장·운영진(서버 gbd 도 같은 기준)
+  if (!(window._smoCan && await window._smoCan())) { showToast('근방단 운영진만 쓸 수 있어요'); return; }
   const s = window._sqDoc, mem = window._sqMembers || {};
   if (!s || s.id !== sid) return;
   // 이 스쿼드의 실명 메모를 짝 예측에 같이 쓴다(가장 확실한 단서)
@@ -48264,7 +48314,12 @@ window.bumpClose = function () {
   // 범프가 성립한 뒤 연출을 닫는 순간 = 게스트에게 계정을 권할 자리(지킬 게 막 생겼다)
   if (window._guestGotRecord) {
     window._guestGotRecord = false;
-    setTimeout(function () { window.guestNudge && window.guestNudge(); }, 450);
+    // 스쿼드 범프면 '다음 벙 알림' 창(스쿼드당 한 번), 아니면 하루 한 번 기록 안내
+    const _sq = window._sqDoc;
+    setTimeout(function () {
+      if (bpSid && _sq && _sq.id === bpSid && window.sqGuestOutro) window.sqGuestOutro(bpSid, window._sqMembers, _sq.hostUid);
+      else if (window.guestNudge) window.guestNudge();
+    }, 450);
   }
 };
 
