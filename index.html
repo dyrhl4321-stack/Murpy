@@ -98,7 +98,7 @@
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.4.0/kakao.min.js" crossorigin="anonymous" async onload="window._kakaoSdkInit && window._kakaoSdkInit()" onerror="window._kakaoSdkLoaded && window._kakaoSdkLoaded(false)"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script>
-window._SW_V = '1295';
+window._SW_V = '1296';
 // ★11-03 동아리별 가입 세기 — start.html 이 넘긴 ?ref=<코드>(또는 utm_campaign)를 첫 방문에 저장해 둔다(먼저 온 값 우선).
 //   가입(온보딩 완료) 때 users.signupCampaign 에 딱 한 번 기록한다(_obSignupCampaign). 이미 가입한 사람 문서는 안 건드린다.
 //   값은 영문 소문자·숫자·밑줄만, 30자까지.
@@ -17191,6 +17191,18 @@ async function checkAndSetNickname(user) {
   // ★게스트(익명)는 무거운 온보딩을 태우지 않는다. 프로필 사진·지역·종목을 다 받으면
   //   "일단 출석만 해보려던 사람"이 그 자리에서 나간다. 닉네임 하나만 받는다(대표 8-11).
   if (user && user.isAnonymous) {
+    // ★12-14 관리자가 본계로 합친 임시계정(mergedInto)으로 다시 열면 임시계정에 머물렀다(대표 "고양이실패단").
+    //   로그아웃시키고 로그인 화면으로 보낸다. 읽기 실패면 평소대로 간다.
+    try {
+      const _gs = await getDoc(doc(db, 'users', user.uid));
+      if (_gs.exists() && _gs.data().mergedInto) {
+        ['guest-nick', 'sq-enter', 'guest-nudge'].forEach(function (id) { const el = document.getElementById(id); if (el) el.remove(); });
+        window._sqSkipEnterSheet = true;   // 로그아웃되면서 입장 시트가 다시 뜨지 않게
+        try { await signOut(auth); } catch (e) { console.warn('signOut', e); }
+        if (window.requireLogin) requireLogin('이 기기의 임시 계정은 내 계정으로 합쳐졌어요 · 원래 쓰던 방법으로 로그인해 주세요');
+        return 'merged';
+      }
+    } catch (e) { console.warn('mergedInto check', e); }
     // ★단, 초대 링크로 들어온 참인데 **아직 입장 방법을 고르지 않았으면 묻지 않는다.**
     //   예전엔 여기서 닉네임 팝업이 먼저 뜨고 그 위에 입장 시트가 겹쳐서, 회원으로 로그인해도
     //   밑에 깔려 있던 "반가워요!" 팝업이 그대로 남아 다시 떴다(대표 8-11).
@@ -17322,7 +17334,7 @@ onAuthStateChanged(auth, async (user) => {
     const _roomMemberInvite = (window._mwRoomInvite && !user.isAnonymous)
       ? window._mwRoomInvite : '';
     if (_roomMemberInvite && window._mwRoomPrime) window._mwRoomPrime(_roomMemberInvite);
-    await checkAndSetNickname(user);
+    if (await checkAndSetNickname(user) === 'merged') return;   // 합쳐진 임시계정 → 이미 로그아웃·로그인 화면
     if (window.ensureCreditsInit) window.ensureCreditsInit(user.uid);
     // 누구에게 신청했고 누구와 매칭됐는지 — 피드 버튼이 이걸 보고 글자를 정한다
     if (window.loadRelations) window.loadRelations();
