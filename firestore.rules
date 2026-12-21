@@ -437,6 +437,27 @@ service cloud.firestore {
             || (request.auth.uid == memberId && !resource.data.get('staff', false) && !resource.data.get('paid', false)));
       }
 
+      // ★12-21 근방단 송년회 앱 (murpy.app/yearend) — 자리 배정·투표 상태는 벙주/관리자만 쓰고 모두 읽는다.
+      function hostOrAdmin() {
+        return isAdmin() || get(/databases/$(database)/documents/squads/$(squadId)).data.hostUid == request.auth.uid;
+      }
+      match /yearend/{docId} {
+        allow read: if true;
+        allow write: if signedIn() && hostOrAdmin();
+      }
+      // 투표 = 본인 1장(문서 id = uid) · 참석 확정 멤버만 · 투표 열려 있을 때만 · 답은 본인과 벙주/관리자만 본다
+      match /yearendVotes/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || hostOrAdmin());
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/squads/$(squadId)/members/$(uid))
+          && get(/databases/$(database)/documents/squads/$(squadId)/members/$(uid)).data.get('status', '') == 'accepted'
+          && get(/databases/$(database)/documents/squads/$(squadId)/yearend/state).data.get('voteOpen', false) == true
+          && request.resource.data.keys().hasOnly(['dresser', 'crush', 'toCrush', 'toCrew', 't'])
+          && request.resource.data.get('toCrush', '') is string && request.resource.data.get('toCrush', '').size() <= 300
+          && request.resource.data.get('toCrew', '') is string && request.resource.data.get('toCrew', '').size() <= 500;
+        allow delete: if false;
+      }
+
       // 스쿼드 톡 (sys 메시지는 uid=null 허용)
       // ★읽기 공개 — 단, **필드 말풍선만** 보여주기 위한 것이다 (대표 2026-08-14).
       //   8-12 에 참가자만으로 닫았던 이유는 "벙 대화가 밖에서 구경거리가 되면 안 된다" 였다.

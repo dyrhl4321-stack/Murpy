@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0e13">
+<title>2026 근방단 송년회</title>
+<meta property="og:title" content="2026 근방단 송년회">
+<meta property="og:description" content="자리 배정과 최종 투표">
+<meta property="og:image" content="https://murpy.app/og-crew-gbd-v1.png">
+<link rel="icon" href="/icon-192.png">
+<!--
+  murpy.app/yearend — 12.26 근방단 송년회(드가자) 현장용. 대표 12-21 기획.
+  ★index.html 과 같은 오리진이라 송년회 스쿼드에 들어올 때 만든 계정(임시계정 포함)이 그대로 잡힌다.
+  데이터: squads/{sid}/yearend/state (자리·투표 열림) · squads/{sid}/yearendVotes/{uid} (투표, 벙주/관리자만 읽음)
+  화면: 참석자 = 내 테이블 + 투표 / 벙주·관리자 = 자리 섞기·투표 열고 닫기·결과
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#0c0e13;--card:#151922;--line:rgba(255,255,255,.09);--gold:#F5C24B;--ink:#f2f0ea;--dim:rgba(242,240,234,.55);--r:14px}
+  body{font-family:'Pretendard Variable',-apple-system,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;min-height:100dvh}
+  .wrap{max-width:520px;margin:0 auto;padding:22px 18px 80px}
+  header{margin-bottom:22px}
+  .kicker{font-size:13px;color:var(--gold);font-weight:700}
+  h1{font-size:26px;font-weight:900;letter-spacing:-.02em;margin-top:2px}
+  .me{font-size:13px;color:var(--dim);margin-top:4px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:14px}
+  h2{font-size:16px;font-weight:800;margin-bottom:10px}
+  .muted{color:var(--dim);font-size:13.5px}
+  .table-no{font-size:76px;font-weight:900;line-height:1;color:var(--gold);letter-spacing:-.03em}
+  .table-no small{font-size:24px;color:var(--ink);margin-left:6px}
+  .mates{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+  .tag{font-size:13px;background:rgba(255,255,255,.06);border-radius:999px;padding:5px 11px}
+  label.q{display:block;font-size:14.5px;font-weight:800;margin:18px 0 8px}
+  label.q:first-of-type{margin-top:4px}
+  .pick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:13px 14px;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+  .pick b{color:var(--gold)}
+  .pick span{color:var(--dim);font-size:13px}
+  textarea,input[type=text],input[type=number]{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--ink);font:inherit;font-size:15px;outline:none}
+  textarea{min-height:84px;resize:vertical}
+  textarea:focus,input:focus{border-color:var(--gold)}
+  ::placeholder{color:rgba(242,240,234,.4)}
+  .btn{display:block;width:100%;border:none;border-radius:12px;padding:15px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;background:var(--gold);color:#1a1405;margin-top:18px;transition:transform .12s}
+  .btn:active{transform:scale(.98)}
+  .btn.ghost{background:rgba(255,255,255,.07);color:var(--ink)}
+  .btn:disabled{opacity:.45}
+  .row{display:flex;gap:8px;align-items:center}
+  .row .btn{margin-top:0}
+  .ok{font-size:13.5px;color:var(--gold);margin-top:10px;text-align:center;min-height:20px}
+  /* 사람 고르기 시트 */
+  .sheet{position:fixed;inset:0;background:rgba(5,6,9,.85);display:none;flex-direction:column;z-index:10}
+  .sheet.on{display:flex}
+  .sheet-in{margin-top:auto;background:#12151c;border-radius:18px 18px 0 0;max-height:86dvh;display:flex;flex-direction:column;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  .sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .sheet-head button{background:none;border:none;color:var(--dim);font:inherit;font-size:15px;padding:6px;cursor:pointer}
+  .grid{overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-bottom:4px}
+  .grid button{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:13px 10px;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;word-break:keep-all}
+  .grid button.sel{border-color:var(--gold);color:var(--gold);font-weight:800}
+  /* 결과 */
+  .rank{display:grid;grid-template-columns:28px 1fr auto;gap:6px 10px;align-items:center;font-size:15px}
+  .rank .n{color:var(--dim);font-weight:700}
+  .rank .v{color:var(--gold);font-weight:800}
+  .couple{background:rgba(245,194,75,.1);border:1px solid rgba(245,194,75,.4);border-radius:12px;padding:12px 14px;margin-top:8px;font-size:15.5px;font-weight:800}
+  .couple .rival{display:block;font-size:13px;font-weight:500;color:var(--dim);margin-top:4px}
+  .msg{border-top:1px solid var(--line);padding:11px 0;font-size:14.5px}
+  .msg:first-child{border-top:none}
+  .msg .who{font-size:12.5px;color:var(--dim);margin-bottom:3px}
+  .tables{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .tables div{background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px;font-size:13.5px}
+  .tables b{color:var(--gold);display:block;margin-bottom:4px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tabs button{flex:1;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:11px 0;color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .tabs button.on{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+  .hide{display:none!important}
+  @media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">오늘 먹고 내일 하..체 하..면 돼..</div>
+    <h1>2026 근방단 송년회</h1>
+    <div class="me" id="me">불러오는 중</div>
+  </header>
+
+  <!-- 스쿼드에 안 들어온 사람 -->
+  <section id="gate" class="hide">
+    <h2>송년회 스쿼드에 먼저 들어와 주세요</h2>
+    <p class="muted" id="gate-why">송년회 스쿼드에 들어온 폰에서 열어야 내 자리와 투표가 보여요.</p>
+    <a class="btn" id="gate-link" href="#" style="text-align:center;text-decoration:none">송년회 스쿼드 열기</a>
+  </section>
+
+  <!-- 관리자 탭 -->
+  <div class="tabs hide" id="tabs">
+    <button class="on" data-t="member">내 화면</button>
+    <button data-t="admin">진행</button>
+    <button data-t="result">결과</button>
+  </div>
+
+  <div id="v-member" class="hide">
+    <section>
+      <h2>내 자리</h2>
+      <div id="seat"></div>
+    </section>
+    <section>
+      <h2>최종 투표</h2>
+      <div id="vote-closed" class="muted"></div>
+      <form id="vote" class="hide">
+        <label class="q">베스트 드레서</label>
+        <button type="button" class="pick" data-f="dresser"><span>골라 주세요</span></button>
+        <label class="q">여기서 가장 마음에 드는 사람</label>
+        <button type="button" class="pick" data-f="crush"><span>골라 주세요</span></button>
+        <label class="q" for="toCrush">그 사람에게 한마디</label>
+        <textarea id="toCrush" maxlength="300" placeholder="대표만 봐요"></textarea>
+        <label class="q" for="toCrew">근방단에 하고 싶은 말</label>
+        <textarea id="toCrew" maxlength="500" placeholder="좋았던 것, 바라는 것 뭐든"></textarea>
+        <button class="btn" type="submit" id="vote-btn">투표하기</button>
+        <div class="ok" id="vote-ok"></div>
+      </form>
+    </section>
+  </div>
+
+  <div id="v-admin" class="hide">
+    <section>
+      <h2>자리 섞기</h2>
+      <p class="muted" id="seat-info"></p>
+      <div class="row" style="margin-top:12px">
+        <input type="number" id="tables-n" min="2" max="20" inputmode="numeric" style="width:90px">
+        <span class="muted">개 테이블로</span>
+        <button class="btn" id="shuffle" style="flex:1">섞기</button>
+      </div>
+      <div class="tables" id="tables-view"></div>
+    </section>
+    <section>
+      <h2>투표</h2>
+      <p class="muted" id="vote-info"></p>
+      <button class="btn" id="vote-toggle">투표 열기</button>
+    </section>
+  </div>
+
+  <div id="v-result" class="hide">
+    <section><h2>서로 고른 커플</h2><div id="r-couple"></div></section>
+    <section><h2>베스트 드레서</h2><div class="rank" id="r-dresser"></div></section>
+    <section><h2>마음에 드는 사람 득표</h2><div class="rank" id="r-crush"></div></section>
+    <section><h2>그 사람에게 한마디</h2><div id="r-to"></div></section>
+    <section><h2>근방단에 하고 싶은 말</h2><div id="r-crew"></div></section>
+  </div>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="sheet-in">
+    <div class="sheet-head"><h2 id="sheet-title" style="margin:0">고르기</h2><button id="sheet-x">닫기</button></div>
+    <input type="text" id="sheet-q" placeholder="이름 검색">
+    <div class="grid" id="sheet-grid"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBvMB4T-ApzHDsfmBx4f5HpPmgkqlcZ7VQ",
+  authDomain: "murpyprototype.firebaseapp.com",
+  projectId: "murpyprototype",
+  storageBucket: "murpyprototype.firebasestorage.app",
+  messagingSenderId: "534058034338",
+  appId: "1:534058034338:web:6aee952dfb648a612b23fb"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const SID = new URLSearchParams(location.search).get('sq') || 'smo_530f476eb171f1bb';
+const ADMIN_EMAIL = 'dyrhl4321@gmail.com';
+
+let me = null, squad = null, members = {}, state = {}, votes = {}, myVote = {}, isAdmin = false;
+$('gate-link').href = '/?sq=' + encodeURIComponent(SID);
+
+const name = uid => (members[uid] && members[uid].nickname) || '?';
+const accepted = () => Object.keys(members).filter(u => members[u].status === 'accepted');
+
+// ── 탭 (벙주·관리자만 보임)
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b));
+  ['member', 'admin', 'result'].forEach(t => $('v-' + t).classList.toggle('hide', t !== b.dataset.t));
+  if (b.dataset.t === 'result') listenVotes();
+});
+
+onAuthStateChanged(auth, async u => {
+  me = u;
+  const s = await getDoc(doc(db, 'squads', SID)).catch(() => null);
+  squad = s && s.exists() ? s.data() : null;
+  if (!squad) { $('me').textContent = '송년회 스쿼드를 못 찾았어요'; return; }
+  isAdmin = !!u && (u.uid === squad.hostUid || (u.email === ADMIN_EMAIL && u.emailVerified));
+  onSnapshot(collection(db, 'squads', SID, 'members'), snap => {
+    members = {}; snap.forEach(d => { members[d.id] = d.data(); });
+    render();
+  });
+  onSnapshot(doc(db, 'squads', SID, 'yearend', 'state'), snap => { state = snap.exists() ? snap.data() : {}; render(); });
+  if (u) onSnapshot(doc(db, 'squads', SID, 'yearendVotes', u.uid), snap => {
+    myVote = snap.exists() ? snap.data() : {}; fillVote();
+  }, () => {});
+});
+
+function render() {
+  const mine = me && members[me.uid] && members[me.uid].status === 'accepted';
+  $('me').textContent = mine ? name(me.uid) + ' 님' : '';
+  $('gate').classList.toggle('hide', !!(mine || isAdmin));
+  $('gate-why').textContent = me
+    ? '이 폰 계정은 아직 송년회 스쿼드 참석자가 아니에요. 스쿼드에 들어와 참석을 누른 뒤 다시 열어 주세요.'
+    : '송년회 스쿼드에 들어온 폰에서 열어야 내 자리와 투표가 보여요.';
+  $('tabs').classList.toggle('hide', !isAdmin);
+  const tab = isAdmin ? ([...$('tabs').children].find(b => b.classList.contains('on')) || {}).dataset.t : 'member';
+  $('v-member').classList.toggle('hide', !(tab === 'member' && (mine || isAdmin)));
+  renderSeat(); renderVoteState(); if (isAdmin) renderAdmin();
+}
+
+// ── 내 자리
+function renderSeat() {
+  const seats = state.seats || {};
+  const t = me && seats[me.uid];
+  if (!t) {
+    $('seat').innerHTML = '<p class="muted">' + (state.seats ? '이번 자리 섞기 뒤에 들어오셨어요. 운영진에게 말해 주세요.' : '21:30 자리 섞기 때 여기에 테이블 번호가 떠요.') + '</p>';
+    return;
+  }
+  const mates = Object.keys(seats).filter(u => seats[u] === t && u !== me.uid && members[u]);
+  $('seat').innerHTML = '<div class="table-no">' + t + '<small>번 테이블</small></div>'
+    + (mates.length ? '<div class="mates">' + mates.map(u => '<span class="tag">' + esc(name(u)) + '</span>').join('') + '</div>' : '');
+}
+
+// ── 투표 (참석자)
+function renderVoteState() {
+  const open = state.voteOpen === true;
+  $('vote').classList.toggle('hide', !open);
+  $('vote-closed').textContent = open ? '' : (state.voteClosedAt ? '투표가 끝났어요. 결과는 현장에서 발표해요.' : '23:30에 투표가 열려요.');
+}
+const pickVal = {};
+function setPick(f, uid) {
+  pickVal[f] = uid;
+  const b = document.querySelector('.pick[data-f="' + f + '"]');
+  b.innerHTML = uid ? '<b>' + esc(name(uid)) + '</b><span>바꾸기</span>' : '<span>골라 주세요</span>';
+}
+function fillVote() {
+  ['dresser', 'crush'].forEach(f => { if (myVote[f] && !pickVal[f]) setPick(f, myVote[f]); });
+  if (myVote.toCrush && !$('toCrush').value) $('toCrush').value = myVote.toCrush;
+  if (myVote.toCrew && !$('toCrew').value) $('toCrew').value = myVote.toCrew;
+  if (myVote.t) { $('vote-btn').textContent = '투표 고치기'; $('vote-ok').textContent = '투표했어요. 마감 전까지 고칠 수 있어요.'; }
+}
+let sheetField = null;
+document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.f)));
+function openSheet(f) {
+  sheetField = f;
+  $('sheet-title').textContent = f === 'dresser' ? '베스트 드레서' : '마음에 드는 사람';
+  $('sheet-q').value = ''; drawGrid(); $('sheet').classList.add('on');
+}
+function drawGrid() {
+  const q = $('sheet-q').value.trim();
+  const list = accepted().filter(u => !me || u !== me.uid).filter(u => !q || name(u).includes(q))
+    .sort((a, b) => name(a).localeCompare(name(b), 'ko'));
+  $('sheet-grid').innerHTML = list.length
+    ? list.map(u => '<button data-u="' + esc(u) + '" class="' + (pickVal[sheetField] === u ? 'sel' : '') + '">' + esc(name(u)) + '</button>').join('')
+    : '<p class="muted">찾는 이름이 없어요</p>';
+}
+$('sheet-q').addEventListener('input', drawGrid);
+$('sheet-grid').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  setPick(sheetField, b.dataset.u); $('sheet').classList.remove('on');
+});
+$('sheet-x').addEventListener('click', () => $('sheet').classList.remove('on'));
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').classList.remove('on'); });
+
+$('vote').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!pickVal.dresser || !pickVal.crush) { $('vote-ok').textContent = '베스트 드레서와 마음에 드는 사람을 골라 주세요'; return; }
+  $('vote-btn').disabled = true;
+  try {
+    await setDoc(doc(db, 'squads', SID, 'yearendVotes', me.uid), {
+      dresser: pickVal.dresser, crush: pickVal.crush,
+      toCrush: $('toCrush').value.trim().slice(0, 300), toCrew: $('toCrew').value.trim().slice(0, 500),
+      t: serverTimestamp()
+    });
+    $('vote-ok').textContent = '투표했어요. 마감 전까지 고칠 수 있어요.'; $('vote-btn').textContent = '투표 고치기';
+  } catch (err) {
+    $('vote-ok').textContent = state.voteOpen ? '저장이 안 됐어요. 다시 눌러 주세요' : '투표가 마감됐어요';
+  }
+  $('vote-btn').disabled = false;
+});
+
+// ── 진행 (벙주·관리자)
+const gender = {};
+async function genders(uids) {
+  await Promise.all(uids.filter(u => !(u in gender)).map(async u => {
+    try { const s = await getDoc(doc(db, 'users', u)); gender[u] = s.exists() ? (s.data().gender || '') : ''; } catch (e) { gender[u] = ''; }
+  }));
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// 남·여를 각각 섞은 뒤 한 줄로 이어 테이블에 차례로 돌린다 → 테이블마다 인원·성비가 고르게
+function deal(uids, gmap, n) {
+  const m = shuffle(uids.filter(u => gmap[u] === '남성')), f = shuffle(uids.filter(u => gmap[u] === '여성'));
+  const etc = shuffle(uids.filter(u => gmap[u] !== '남성' && gmap[u] !== '여성'));
+  const seats = {}; [...m, ...f, ...etc].forEach((u, i) => { seats[u] = (i % n) + 1; });
+  return seats;
+}
+function renderAdmin() {
+  const n = accepted().length;
+  if (!$('tables-n').value) $('tables-n').value = Math.max(2, Math.ceil(n / 8));
+  const seats = state.seats || {};
+  const placed = Object.keys(seats).length;
+  $('seat-info').textContent = '참석 확정 ' + n + '명' + (placed ? ' 중 ' + placed + '명 배정됨' : ', 아직 안 섞었어요');
+  const by = {}; Object.keys(seats).forEach(u => { (by[seats[u]] = by[seats[u]] || []).push(u); });
+  $('tables-view').innerHTML = Object.keys(by).sort((a, b) => a - b).map(t =>
+    '<div><b>' + t + '번 (' + by[t].length + '명)</b>' + by[t].map(u => esc(name(u))).join(', ') + '</div>').join('');
+  $('vote-toggle').textContent = state.voteOpen ? '투표 마감' : (state.voteClosedAt ? '투표 다시 열기' : '투표 열기');
+  $('vote-toggle').className = state.voteOpen ? 'btn ghost' : 'btn';
+  $('vote-info').textContent = state.voteOpen ? '투표 진행 중. 결과 탭에서 실시간으로 볼 수 있어요.' : (state.voteClosedAt ? '마감됐어요.' : '열면 참석자 폰에 투표가 바로 떠요.');
+}
+$('shuffle').addEventListener('click', async () => {
+  const n = parseInt($('tables-n').value, 10);
+  if (!(n >= 2 && n <= 20)) return alert('테이블 수는 2~20 사이로 넣어 주세요');
+  if (state.seats && !confirm('이미 섞은 자리를 새로 섞을까요?')) return;
+  $('shuffle').disabled = true;
+  try {
+    const uids = accepted(); await genders(uids);
+    await setDoc(doc(db, 'squads', SID, 'yearend', 'state'), { seats: deal(uids, gender, n), tables: n, seatedAt: serverTimestamp() }, { merge: true });
+  } catch (e) { alert('저장이 안 됐어요: ' + e.message); }
+  $('shuffle').disabled = false;
+});
+$('vote-toggle').addEventListener('click', async () => {
+  const open = !state.voteOpen;
+  if (!open && !confirm('투표를 마감할까요?')) return;
+  try {
+    await setDoc(doc(db, 'squads', SID, 'yearend', 'state'), open ? { voteOpen: true } : { voteOpen: false, voteClosedAt: serverTimestamp() }, { merge: true });
+  } catch (e) { alert('저장이 안 됐어요: ' + e.message); }
+});
+
+// ── 결과 (벙주·관리자만 읽힘)
+let votesOn = false;
+function listenVotes() {
+  if (votesOn) return; votesOn = true;
+  onSnapshot(collection(db, 'squads', SID, 'yearendVotes'), snap => {
+    votes = {}; snap.forEach(d => { votes[d.id] = d.data(); }); renderResult();
+  }, e => { $('r-couple').innerHTML = '<p class="muted">결과를 못 읽었어요: ' + esc(e.message) + '</p>'; });
+}
+function tally(v, field) {
+  const c = {}; Object.values(v).forEach(x => { if (x[field]) c[x[field]] = (c[x[field]] || 0) + 1; });
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+// 서로 고른 쌍 + 그 둘 중 누구를 다른 사람도 골랐는지(경쟁)
+function couples(v) {
+  const out = [], seen = new Set();
+  Object.keys(v).forEach(a => {
+    const b = v[a].crush; if (!b || !v[b] || v[b].crush !== a) return;
+    const k = [a, b].sort().join('|'); if (seen.has(k)) return; seen.add(k);
+    const rivals = Object.keys(v).filter(x => x !== a && x !== b && (v[x].crush === a || v[x].crush === b));
+    out.push({ a, b, rivals });
+  });
+  return out;
+}
+function rankHtml(rows) {
+  return rows.length ? rows.map(([u, c], i) => '<span class="n">' + (i + 1) + '</span><span>' + esc(name(u)) + '</span><span class="v">' + c + '표</span>').join('')
+    : '<p class="muted" style="grid-column:1/-1">아직 없어요</p>';
+}
+function renderResult() {
+  const total = Object.keys(votes).length;
+  const cs = couples(votes);
+  $('r-couple').innerHTML = '<p class="muted">투표 ' + total + '명</p>' + (cs.length ? cs.map(c =>
+    '<div class="couple">' + esc(name(c.a)) + ' ♥ ' + esc(name(c.b))
+    + (c.rivals.length ? '<span class="rival">경쟁: ' + c.rivals.map(r => esc(name(r)) + ' → ' + esc(name(votes[r].crush))).join(', ') + '</span>' : '') + '</div>').join('')
+    : '<p class="muted" style="margin-top:6px">아직 서로 고른 사람이 없어요</p>');
+  $('r-dresser').innerHTML = rankHtml(tally(votes, 'dresser'));
+  $('r-crush').innerHTML = rankHtml(tally(votes, 'crush'));
+  const to = Object.keys(votes).filter(u => votes[u].toCrush);
+  $('r-to').innerHTML = to.length ? to.map(u => '<div class="msg"><div class="who">' + esc(name(u)) + ' → ' + esc(name(votes[u].crush)) + '</div>' + esc(votes[u].toCrush) + '</div>').join('') : '<p class="muted">아직 없어요</p>';
+  const crew = Object.keys(votes).filter(u => votes[u].toCrew);
+  $('r-crew').innerHTML = crew.length ? crew.map(u => '<div class="msg"><div class="who">' + esc(name(u)) + '</div>' + esc(votes[u].toCrew) + '</div>').join('') : '<p class="muted">아직 없어요</p>';
+}
+</script>
+</body>
+</html>
