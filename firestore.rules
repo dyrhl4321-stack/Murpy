@@ -437,25 +437,84 @@ service cloud.firestore {
             || (request.auth.uid == memberId && !resource.data.get('staff', false) && !resource.data.get('paid', false)));
       }
 
-      // ★12-21 근방단 송년회 앱 (murpy.app/yearend) — 자리 배정·투표 상태는 벙주/관리자만 쓰고 모두 읽는다.
+      // ★12-21 근방단 송년회 앱 (murpy.app/yearend) — 자리 배정·투표 상태·명단은 벙주/관리자만 쓰고, 입장한 폰(익명 포함)이 읽는다.
+      // 12-22 대표: 머피 멤버가 아니라 대표가 주는 최종 명단(본명·년생·동네·성별)으로 입장 → yearend/roster {people:{pid:{n,y,a,g}}}
       function hostOrAdmin() {
         return isAdmin() || get(/databases/$(database)/documents/squads/$(squadId)).data.hostUid == request.auth.uid;
       }
+      function onRoster(pid) {
+        return pid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/roster).data.get('people', {});
+      }
       match /yearend/{docId} {
-        allow read: if true;
+        allow read: if signedIn();
         allow write: if signedIn() && hostOrAdmin();
       }
-      // 투표 = 본인 1장(문서 id = uid) · 참석 확정 멤버만 · 투표 열려 있을 때만 · 답은 본인과 벙주/관리자만 본다
-      match /yearendVotes/{uid} {
-        allow read: if signedIn() && (request.auth.uid == uid || hostOrAdmin());
-        allow create, update: if signedIn() && request.auth.uid == uid
-          && exists(/databases/$(database)/documents/squads/$(squadId)/members/$(uid))
-          && get(/databases/$(database)/documents/squads/$(squadId)/members/$(uid)).data.get('status', '') == 'accepted'
+      // 이름 골라 입장: 익명 계정이 명단의 이름 하나를 '차지'한다. 문서 id = 명단 id, by = 고른 폰의 uid.
+      // 먼저 고른 폰이 임자 · 풀기는 본인 또는 벙주/관리자.
+      // shortcut: 한 폰이 이름 여러 개를 차지하는 건 화면에서만 막는다. 악용되면 claimBy 역인덱스로 규칙에서 막을 것
+      match /yearendClaims/{pid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['by', 't'])
+          && request.resource.data.by == request.auth.uid
+          && onRoster(pid);
+        allow delete: if signedIn() && (hostOrAdmin() || resource.data.by == request.auth.uid);
+        allow update: if false;
+      }
+      function voterOf(pid) {
+        return pid is string && pid.size() > 0
+          && get(/databases/$(database)/documents/squads/$(squadId)/yearendClaims/$(pid)).data.by == request.auth.uid;
+      }
+      // 투표 = 한 사람 1장(문서 id = 명단 id) · 투표 열려 있을 때만 · 답은 본인과 벙주/관리자만 본다
+      match /yearendVotes/{pid} {
+        allow read: if signedIn() && (hostOrAdmin() || voterOf(pid));
+        allow create, update: if signedIn() && voterOf(pid) && onRoster(pid)
           && get(/databases/$(database)/documents/squads/$(squadId)/yearend/state).data.get('voteOpen', false) == true
           && request.resource.data.keys().hasOnly(['dresser', 'crush', 'toCrush', 'toCrew', 't'])
           && request.resource.data.get('toCrush', '') is string && request.resource.data.get('toCrush', '').size() <= 300
           && request.resource.data.get('toCrew', '') is string && request.resource.data.get('toCrew', '').size() <= 500;
         allow delete: if false;
+      }
+      // 외치기 채팅(12-22 대표: 게임 확성기처럼 누가 치면 모두 화면에 뜨고, 친 건 채팅창에 다 남게)
+      // by = 명단 id(운영진이 명단에 없으면 ''), admin = 운영진 글. 지우기는 운영진 또는 쓴 사람.
+      match /yearendChat/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['by', 'text', 't', 'admin'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 100
+          && request.resource.data.t == request.time
+          && request.resource.data.by is string
+          && ((request.resource.data.admin == true && hostOrAdmin())
+            || (request.resource.data.admin == false && voterOf(request.resource.data.by)));
+        allow delete: if signedIn() && (hostOrAdmin() || (resource.data.admin == false && voterOf(resource.data.by)));
+        allow update: if false;
+      }
+      // 몰래 쪽지(12-22): 받는 사람은 내용만(yearendInbox/{받는 명단 id}/n), 보낸 사람까지 든 원장(yearendNoteLog)은 운영진만 본다.
+      // 둘은 같은 id 로 한 번에(batch) 쓴다 → 서로 getAfter/existsAfter 로 짝을 확인.
+      function noteLog(nid) {
+        return getAfter(/databases/$(database)/documents/squads/$(squadId)/yearendNoteLog/$(nid)).data;
+      }
+      match /yearendInbox/{to}/n/{nid} {
+        allow read: if signedIn() && (hostOrAdmin() || voterOf(to));
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['text', 't'])
+          && request.resource.data.t == request.time
+          && noteLog(nid).to == to && noteLog(nid).text == request.resource.data.text
+          && voterOf(noteLog(nid).from);
+        allow delete: if signedIn() && hostOrAdmin();
+        allow update: if false;
+      }
+      match /yearendNoteLog/{nid} {
+        allow read: if signedIn() && hostOrAdmin();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['from', 'to', 'text', 't'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 100
+          && request.resource.data.t == request.time
+          && voterOf(request.resource.data.from) && onRoster(request.resource.data.to)
+          && request.resource.data.from != request.resource.data.to
+          && existsAfter(/databases/$(database)/documents/squads/$(squadId)/yearendInbox/$(request.resource.data.to)/n/$(nid));
+        allow delete: if signedIn() && hostOrAdmin();
+        allow update: if false;
       }
 
       // 스쿼드 톡 (sys 메시지는 uid=null 허용)
