@@ -445,7 +445,8 @@ service cloud.firestore {
       // 12-23 대표: 로그인 없이 카톡에서 관리 탭. 대표 폰(익명 uid)만 서버에서 yearend/ops {uids:[..]} 에 등록한다.
       function yearendOps() {
         return exists(/databases/$(database)/documents/squads/$(squadId)/yearend/ops)
-          && request.auth.uid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/ops).data.get('uids', []);
+          && (request.auth.uid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/ops).data.get('uids', [])
+            || exists(/databases/$(database)/documents/squads/$(squadId)/yearendKeys/$(request.auth.uid)));
       }
       function onRoster(pid) {
         return pid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/roster).data.get('people', {});
@@ -453,6 +454,16 @@ service cloud.firestore {
       match /yearend/{docId} {
         allow read: if signedIn();
         allow write: if signedIn() && hostOrAdmin() && docId != 'ops';
+      }
+      // 12-23 대표: 어느 앱에서 열든 관리 폰이 되게 전용 링크(#k=열쇠). ops.key 에는 열쇠의 sha256 만 있고, 열쇠를 낸 폰만 자기 uid 로 등록된다
+      match /yearendKeys/{uid} {
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['k']) && request.resource.data.k is string
+          && hashing.sha256(request.resource.data.k).toHexString().lower() == get(/databases/$(database)/documents/squads/$(squadId)/yearend/ops).data.key;
+      }
+      // 진행표(순서·멘트·정답·경품·준비물 체크): 손님 폰에서는 읽지도 못한다
+      match /yearendPlan/{docId} {
+        allow read, write: if signedIn() && hostOrAdmin();
       }
       // 이름 골라 입장: 익명 계정이 명단의 이름 하나를 '차지'한다. 문서 id = 명단 id, by = 고른 폰의 uid.
       // 먼저 고른 폰이 임자 · 풀기는 본인 또는 벙주/관리자.
@@ -464,7 +475,9 @@ service cloud.firestore {
           && request.resource.data.by == request.auth.uid
           && onRoster(pid);
         allow delete: if signedIn() && (hostOrAdmin() || resource.data.by == request.auth.uid);
-        allow update: if false;
+        // 관리 폰은 이미 들어온 이름을 자기 폰으로 옮길 수 있다(대표가 다른 앱에서 다시 열 때)
+        allow update: if signedIn() && hostOrAdmin()
+          && request.resource.data.keys().hasOnly(['by', 't']) && request.resource.data.by == request.auth.uid;
       }
       function voterOf(pid) {
         return pid is string && pid.size() > 0

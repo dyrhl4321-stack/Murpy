@@ -131,6 +131,27 @@
   .tabbar .dot{position:absolute;top:8px;left:calc(50% + 8px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center}
   .tabbar .dot.sm{min-width:8px;width:8px;height:8px;padding:0;top:11px;left:calc(50% + 10px)}
 
+  /* ── 진행표 */
+  .tt-row{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:baseline;width:100%;text-align:left;padding:12px 0;border-top:1px solid var(--line);font-size:16px;font-weight:700}
+  .tt-row:first-child{border-top:0}
+  .tt-row .num{font-size:16px;color:var(--acc);letter-spacing:-.02em}
+  .tt-row small{font-size:13px;font-weight:500;color:var(--mute)}
+  .tt-row.free{font-weight:500;color:var(--dim)} .tt-row.free .num{color:var(--mute)}
+  .tt-part{font-size:15px;font-weight:800;margin:18px 2px 8px} .tt-part:first-child{margin-top:4px}
+  .pcard{scroll-margin-top:calc(70px + env(safe-area-inset-top))}
+  .pc-t{display:flex;align-items:baseline;gap:8px;font-size:14px;color:var(--dim)} .pc-t .num{color:var(--acc);font-size:16px;letter-spacing:-.02em}
+  .pc-h{font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.3;margin-top:2px}
+  .pc-l{font-size:13px;font-weight:700;color:var(--dim);margin:18px 0 8px}
+  .say{background:var(--s2);border-radius:12px;padding:12px 14px;font-size:16.5px;font-weight:600;line-height:1.55;word-break:keep-all} .say+.say{margin-top:6px}
+  .pc-ol{list-style:none;counter-reset:n} .pc-ol li{counter-increment:n;display:grid;grid-template-columns:26px 1fr;font-size:15px;line-height:1.55;padding:4px 0;word-break:keep-all}
+  .pc-ol li::before{content:counter(n);font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+  .pc-r{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px;word-break:keep-all} .pc-l+.pc-r{border-top:0;padding-top:2px}
+  .pc-r b{font-weight:800;font-size:16px;color:var(--acc);grid-column:1} .pc-r span{color:var(--dim);font-size:14px;grid-column:1} .pc-r em{font-style:normal;font-weight:700;grid-column:2;grid-row:1/3;align-self:center;text-align:right;max-width:44vw}
+  .pc-c{padding:9px 0;border-top:1px solid var(--line);font-size:15px;word-break:keep-all} .pc-l+.pc-c{border-top:0;padding-top:2px} .pc-c b{display:block;font-weight:700} .pc-c span{color:var(--dim)}
+  .pc-cp{background:var(--s2);border-radius:12px;padding:12px 14px;font-size:14.5px;white-space:pre-wrap;line-height:1.6}
+  .ck{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:center;width:100%;min-height:46px;text-align:left;font-size:15.5px;border-top:1px solid var(--line);word-break:keep-all} .ck:first-of-type{border-top:0}
+  .ck i{font-size:24px;color:var(--mute)} .ck.on{color:var(--mute);text-decoration:line-through} .ck.on i{color:var(--acc)}
+
   /* ── 시트 */
   .sheet{position:fixed;inset:0;z-index:30;background:rgba(5,8,6,.7);display:flex;align-items:flex-end;opacity:0;pointer-events:none;transition:opacity .2s}
   .sheet.on{opacity:1;pointer-events:auto}
@@ -407,7 +428,7 @@
 
   <main class="page main" id="main">
     <!-- 대표 폰에만: 관리 탭 안의 세 화면 -->
-    <div class="seg2 hide" id="adm-seg" style="margin-bottom:12px"><button data-k="run">진행</button><button data-k="map">배치도</button><button data-k="res">결과</button></div>
+    <div class="seg2 hide" id="adm-seg" style="margin-bottom:12px;grid-template-columns:repeat(4,1fr)"><button data-k="plan">진행표</button><button data-k="run">앱 조작</button><button data-k="map">배치도</button><button data-k="res">결과</button></div>
     <!-- 참석자: 내 자리 -->
     <section class="pane hide" id="p-seat">
       <div id="no-id" class="card hide">
@@ -462,7 +483,13 @@
       <div class="clist" id="clist"></div>
     </section>
 
-    <!-- 운영진: 진행 -->
+    <!-- 운영진: 진행표 (내용은 서버 yearendPlan/plan 에만 있다. 이 파일은 누구나 볼 수 있어서 정답·경품을 적지 않는다) -->
+    <section class="pane hide" id="p-plan">
+      <div class="pools" id="plan-seg" style="margin-bottom:12px"><button class="pill" data-v="0">타임테이블</button><button class="pill" data-v="1">1부</button><button class="pill" data-v="2">2부</button><button class="pill" data-v="3">준비물</button></div>
+      <div id="plan-body"></div>
+    </section>
+
+    <!-- 운영진: 앱 조작 -->
     <section class="pane hide" id="p-run">
       <div class="card">
         <div class="h">입장<button class="pill" id="add-tg"><i class="ph ph-user-plus"></i>사람 추가</button></div>
@@ -612,7 +639,7 @@ setTimeout(function () {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, onAuthStateChanged, signInAnonymously, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch }
+import { initializeFirestore, FieldPath, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const app = initializeApp({
@@ -636,7 +663,7 @@ const rosterRef = doc(db, 'squads', SID, 'yearend', 'roster');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let me = null, P = {}, claims = {}, state = {}, votes = {}, myVote = {}, isAdmin = false;
-let ready = { r: false, c: false, s: false }, view = 'splash', mid = null, tab = 'seat', admTab = 'run';
+let ready = { r: false, c: false, s: false, k: false }, view = 'splash', mid = null, tab = 'seat', admTab = 'plan';
 
 const name = p => (P[p] && P[p].n) || '알 수 없음';
 const yy = y => { y = String(y || '').replace(/\D/g, ''); return y ? y.slice(-2) + '년생' : ''; };
@@ -649,6 +676,17 @@ document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e =
 // 내용이 그대로면 다시 안 그린다. 여럿이 동시에 외칠 때 누르던 버튼이 새로 그려져 눌림이 사라지는 것 방지
 const put = (id, h) => { const el = $(id); if (el._h !== h) { el._h = h; el.innerHTML = h; } };
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+// 대표 전용 링크(#k=열쇠): 폰은 앱마다 저장 공간이 달라서, 어느 앱에서 열든 이 열쇠로 관리 폰 등록 + 대표 이름(ops.me)을 가져온다
+const KEY = (/^#k=([\w-]{20,})$/.exec(location.hash) || [])[1] || store.get('ye_k');
+if (KEY) { store.set('ye_k', KEY); if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); }   // 주소를 복사해 보내도 열쇠는 안 딸려 가게
+async function ownerIn(uid) {
+  const at = (...p) => doc(db, 'squads', SID, ...p);
+  await setDoc(at('yearendKeys', uid), { k: KEY });
+  const ops = (await getDoc(at('yearend', 'ops'))).data();
+  if (!ops.me) return;
+  const c = await getDoc(at('yearendClaims', ops.me));
+  if (!c.exists() || c.data().by !== uid) await setDoc(at('yearendClaims', ops.me), { by: uid, t: serverTimestamp() });
+}
 let toastT = 0;
 function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), Math.max(2600, m.length * 110)); }
 let askDone = null;
@@ -703,12 +741,15 @@ onAuthStateChanged(auth, async u => {
   if (me) return;
   me = u;
   // 관리 탭은 대표 폰에만: 스쿼드 주인 계정이거나 yearend/ops 에 등록된 폰. 서버 규칙도 같은 기준이라 화면만 고쳐서는 못 쓴다
-  let own = u.email === ADMIN_EMAIL && u.emailVerified, ops = [];
+  let own = u.email === ADMIN_EMAIL && u.emailVerified, ops = [], keyed = false;
   const setAdmin = () => {
-    const was = isAdmin; isAdmin = own || ops.includes(u.uid);
+    const was = isAdmin; isAdmin = own || keyed || ops.includes(u.uid);
+    if (isAdmin) listenPlan();
     if (isAdmin !== was) { if (isAdmin && view === 'main') toast('관리 탭이 생겼어요'); tick(); if (isAdmin && !mid && view === 'pick') go('main'); }
   };
   setAdmin();
+  const kDone = () => { if (!ready.k) { ready.k = true; tick(); } };
+  if (KEY) { ownerIn(u.uid).then(() => { keyed = true; setAdmin(); if (view === 'pick') go('main'); }).catch(e => console.warn('owner link', e.code || e.message)).then(kDone); setTimeout(kDone, 8000); } else ready.k = true;
   getDoc(doc(db, 'squads', SID)).then(s => { if (s.exists() && s.data().hostUid === u.uid) { own = true; setAdmin(); } }).catch(() => {});
   onSnapshot(doc(db, 'squads', SID, 'yearend', 'ops'), d => { ops = (d.exists() && d.data().uids) || []; setAdmin(); }, () => {});
   onSnapshot(rosterRef, snap => { P = (snap.exists() && snap.data().people) || {}; ready.r = true; tick(); }, retry);
@@ -736,7 +777,7 @@ function keep(start) {
 let voteUnsub = null, autoIn = false;
 const pickVal = {};
 function tick() {
-  if (!(ready.r && ready.c && ready.s)) return;
+  if (!(ready.r && ready.c && ready.s && ready.k)) return;
   if (!window.__yeOk) { window.__yeOk = 1; try { sessionStorage.removeItem('ye_r'); } catch (e) {} }
   if (failed && view === 'splash') failed = false;   // 늦게라도 이어지면 그대로 진행
   const was = mid; mid = resolveMe();
@@ -822,7 +863,7 @@ $('me-un').addEventListener('click', async () => {
   catch (e) { toast('풀리지 않았어요. 운영진에게 말해 주세요'); }
 });
 // ── 탭: 손님은 네 개, 대표 폰은 관리 탭이 하나 더
-const ADM = ['run', 'map', 'res'];
+const ADM = ['plan', 'run', 'map', 'res'];
 const TABS = [['seat', '내 자리', 'ph-armchair'], ['chat', '확성기', 'ph-megaphone-simple'], ['note', '몰래 쪽지', 'ph-envelope-simple'], ['vote', '투표', 'ph-check-square']];
 function renderTabs() {
   const ts = isAdmin ? TABS.concat([['adm', '관리', 'ph-sliders-horizontal']]) : TABS, cur = ADM.includes(tab) ? 'adm' : tab;
@@ -848,7 +889,7 @@ function renderMain() {
   $('adm-seg').classList.toggle('hide', !adm);
   document.querySelectorAll('#adm-seg button').forEach(b => b.classList.toggle('on', b.dataset.k === tab));
   $('who').textContent = mid ? name(mid) + ' 님' : '내 이름 고르기';
-  ['seat', 'vote', 'note', 'chat', 'run', 'map', 'res'].forEach(k => $('p-' + k).classList.toggle('hide', k !== tab));
+  ['seat', 'vote', 'note', 'chat', 'plan', 'run', 'map', 'res'].forEach(k => $('p-' + k).classList.toggle('hide', k !== tab));
   $('main').classList.toggle('chat', tab === 'chat');
   $('composer').classList.toggle('hide', tab !== 'chat');
   renderTabs();
@@ -856,11 +897,58 @@ function renderMain() {
   if (tab === 'vote') renderVoteState();
   if (tab === 'note') renderNotes();
   if (tab === 'chat') renderChat(true);
+  if (tab === 'plan') renderPlan();
   if (tab === 'run') { renderRun(); renderPools(); }
   if (tab === 'map') renderMap();
   if (tab === 'res') listenVotes();
   if (!adm) maybeReveal();
 }
+
+// ── 진행표 (관리 폰만 읽을 수 있음)
+let plan = null, planCk = {}, planOn = false, planV = +(store.get('ye_pv') || 0);
+function listenPlan() {
+  if (planOn) return; planOn = true;
+  const at = id => doc(db, 'squads', SID, 'yearendPlan', id), show = () => { if (tab === 'plan' && view === 'main') renderPlan(); };
+  keep(bad => onSnapshot(at('plan'), d => { plan = d.exists() ? d.data() : { items: [], lists: [] }; show(); }, bad));
+  keep(bad => onSnapshot(at('checks'), d => { planCk = d.exists() ? d.data() : {}; show(); }, bad));
+}
+const mins = m => m ? (m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60 ? m % 60 + '분' : '') : m + '분') : '';
+const sect = (t, h) => h ? '<div class="pc-l">' + t + '</div>' + h : '';
+function planCard(x, i) {
+  return '<div class="card pcard" id="pc' + i + '"><div class="pc-t"><b class="num">' + x.t + '</b>' + mins(x.m) + '</div><div class="pc-h">' + esc(x.h) + '</div>' +
+    sect('멘트', (x.say || []).map(s => '<p class="say">' + esc(s) + '</p>').join('')) +
+    sect('순서', x.do && '<ol class="pc-ol">' + x.do.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>') +
+    sect('질문', x.qs && '<ol class="pc-ol">' + x.qs.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>') +
+    sect(x.qz === false ? '경품' : '정답, 경품', (x.rows || []).map(r => '<div class="pc-r"><span>' + esc(r.q) + '</span><b>' + esc(r.a) + '</b><em>' + esc(r.p) + '</em></div>').join('')) +
+    sect('이럴 땐', (x.cases || []).map(r => '<div class="pc-c"><b>' + esc(r.w) + '</b><span>' + esc(r.d) + '</span></div>').join('')) +
+    (x.cp ? '<div class="pc-l">카톡방에 올릴 글</div><div class="pc-cp">' + esc(x.cp) + '</div><button class="pill" data-cp="' + i + '" style="margin-top:8px"><i class="ph ph-copy"></i>복사</button>' : '') +
+    sect('준비물', x.need && '<p style="font-size:15px;word-break:keep-all">' + esc(x.need) + '</p>') +
+    (x.go ? '<button class="cta ghost wide" data-go="' + i + '" style="margin-top:16px">' + esc(x.go[2]) + '</button>' : '') + '</div>';
+}
+function renderPlan() {
+  document.querySelectorAll('#plan-seg button').forEach(b => b.classList.toggle('on', +b.dataset.v === planV));
+  if (!plan) { put('plan-body', '<p class="muted">불러오는 중</p>'); return; }
+  const it = plan.items.map((x, i) => [x, i]);
+  if (planV === 0) put('plan-body', [1, 2].map(p => '<div class="tt-part">' + p + '부</div><div class="card" style="padding:6px 18px">' + it.filter(([x]) => x.p === p).map(([x, i]) =>
+    '<button class="tt-row' + (x.free ? ' free' : '') + '" data-to="' + i + '"><span class="num">' + x.t + '</span><span>' + esc(x.h) + '</span><small>' + mins(x.m) + '</small></button>').join('') + '</div>').join(''));
+  else if (planV < 3) put('plan-body', it.filter(([x]) => x.p === planV).map(([x, i]) => planCard(x, i)).join(''));
+  else put('plan-body', plan.lists.map(l => '<div class="card"><div class="h">' + esc(l.h) + '<span>' + l.x.filter(k => planCk[k]).length + ' / ' + l.x.length + '</span></div>' + l.x.map(k =>
+    '<button class="ck' + (planCk[k] ? ' on' : '') + '" role="checkbox" aria-checked="' + !!planCk[k] + '" data-ck="' + esc(k) + '"><i class="' + (planCk[k] ? 'ph-fill ph-check-circle' : 'ph ph-circle') + '"></i><span>' + esc(k) + '</span></button>').join('') + '</div>').join(''));
+}
+function planTo(v) { planV = v; store.set('ye_pv', v); renderPlan(); scrollTo(0, 0); }
+$('plan-seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) planTo(+b.dataset.v); });
+$('plan-body').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.to) { planTo(plan.items[d.to].p); $('pc' + d.to).scrollIntoView(); }
+  if (d.go) { const [k, id] = plan.items[d.go].go; toTab(k); if (k === 'res') $('res-seg').querySelector('[data-r=note]').click(); $(id).scrollIntoView({ block: 'center' }); }
+  if (d.ck) setDoc(doc(db, 'squads', SID, 'yearendPlan', 'checks'), { [d.ck]: !planCk[d.ck] }, { mergeFields: [new FieldPath(d.ck)] }).catch(() => toast('저장이 안 됐어요. 다시 눌러 주세요'));
+  if (d.cp) {
+    const t = plan.items[d.cp].cp;
+    try { await navigator.clipboard.writeText(t); }
+    catch (_) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+    toast('복사했어요. 카톡방에 붙여넣기 하세요');
+  }
+});
 
 // ── 배치도
 function layoutOf() {
