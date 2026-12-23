@@ -539,7 +539,7 @@
     <section class="pane hide" id="p-res">
       <div class="seg2" id="res-seg" style="margin-bottom:12px"><button data-r="note">쪽지</button><button data-r="vote">투표 결과</button><button data-r="word">한마디</button></div>
       <div data-g="note">
-      <div class="card"><div class="h">몰래 쪽지 전부<span id="r-ncount"></span></div><button class="pill" id="r-hide" style="margin:8px 0 4px">보낸 사람 보기</button><div id="r-notes"></div><p class="help">보낸 사람은 운영진만 봐요. 이상한 쪽지는 지우기를 누르면 받은 사람 폰에서도 사라져요</p></div>
+      <div class="card"><div class="h">몰래 쪽지 전부<span id="r-ncount"></span></div><button class="pill" id="r-hide" style="margin:8px 0 4px">보낸 사람 가리기</button><div id="r-notes"></div><p class="help">보낸 사람은 운영진만 봐요. 이상한 쪽지는 지우기를 누르면 받은 사람 폰에서도 사라져요</p></div>
       <div class="card"><div class="h">서로 쪽지 보낸 사이</div><div id="r-npair"></div></div>
       </div>
       <div data-g="vote">
@@ -678,8 +678,15 @@ document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e =
 const put = (id, h) => { const el = $(id); if (el._h !== h) { el._h = h; el.innerHTML = h; } };
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 // 대표 전용 링크(#k=열쇠): 폰은 앱마다 저장 공간이 달라서, 어느 앱에서 열든 이 열쇠로 관리 폰 등록 + 대표 이름(ops.me)을 가져온다
-const KEY = (/^#k=([\w-]{20,})$/.exec(location.hash) || [])[1] || store.get('ye_k');
-if (KEY) { store.set('ye_k', KEY); if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); }   // 주소를 복사해 보내도 열쇠는 안 딸려 가게
+const inUrl = new URLSearchParams(location.search), okKey = k => /^[\w-]{20,}$/.test(k || '') && k;
+const KEY = okKey(location.hash.replace(/^#k=/, '')) || okKey(inUrl.get('k')) || store.get('ye_k');
+if (KEY) {
+  store.set('ye_k', KEY);
+  // 카톡에서는 주소를 복사해 보내도 열쇠가 안 딸려 가게 지운다. 그 밖(사파리·크롬)에서는 주소에 남긴다: 홈 화면에 추가한 아이콘은 저장 공간이 따로라 주소에 열쇠가 있어야 대표로 열린다
+  if (/KAKAOTALK/i.test(navigator.userAgent)) inUrl.delete('k'); else inUrl.set('k', KEY);
+  history.replaceState(history.state, '', location.pathname + (String(inUrl) ? '?' + inUrl : ''));
+}
+addEventListener('hashchange', () => { if (location.hash.startsWith('#k=')) location.reload(); });   // 이미 열린 화면에서 전용 링크를 누르면 새로 읽지 않는다
 async function ownerIn(uid) {
   const at = (...p) => doc(db, 'squads', SID, ...p);
   await setDoc(at('yearendKeys', uid), { k: KEY });
@@ -1232,7 +1239,7 @@ $('nt-send').addEventListener('click', async () => {
   $('nt-send').disabled = false;
 });
 // 앞에서 쪽지 읽을 때 화면이 보여도 안 들키게, 보낸 사람은 기본으로 가린다
-let hideFrom = true;
+let hideFrom = false;
 $('r-hide').addEventListener('click', () => { hideFrom = !hideFrom; renderNoteLog(); });
 function renderNoteLog() {
   const L = noteLog.slice().sort((a, b) => tOf(b) - tOf(a));
