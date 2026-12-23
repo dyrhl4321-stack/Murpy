@@ -1,7 +1,7 @@
 // 배포마다 이 버전을 올려야 자동 새버전 적용(새로고침)이 동작함
-const CACHE_NAME = 'murpy-v1301';
-const STATIC_CACHE = 'murpy-static-v1301';
-const CDN_CACHE = 'murpy-cdn-v1301';
+const CACHE_NAME = 'murpy-v1302';
+const STATIC_CACHE = 'murpy-static-v1302';
+const CDN_CACHE = 'murpy-cdn-v1302';
 // 이미지 캐시는 버전 안 붙임 → 코드/HTML 배포해도 유지(URL이 곧 버전)
 const IMG_CACHE = 'murpy-img-v2';   // ★9-09 대표 폰에서 골프 에셋 전부 안 뜸 — 버전 없는 캐시에 깨진 항목이 박제되면 배포로도 안 지워진다 → 이름을 바꿔 한 번 전부 다시 받게
 
@@ -95,6 +95,9 @@ self.addEventListener('fetch', e => {
       url.pathname.includes('/v2/user/me')) {
     return;
   }
+
+  // 12-23 송년회 페이지는 아래 '기타 로컬 파일 캐시 우선'에 걸려, 머피를 연 적 있는 폰에서 옛 화면이 굳는다 → 항상 새로 받는다
+  if (url.origin === self.location.origin && url.pathname.startsWith('/yearend')) return;
 
   // 프로필/피드 이미지 → 캐시 우선 (URL이 곧 버전)
   // ★파이어베이스 스토리지도 여기 넣는다 (2026-08-25). 다운로드 주소에 **토큰**이 붙어 있어서

@@ -440,14 +440,19 @@ service cloud.firestore {
       // ★12-21 근방단 송년회 앱 (murpy.app/yearend) — 자리 배정·투표 상태·명단은 벙주/관리자만 쓰고, 입장한 폰(익명 포함)이 읽는다.
       // 12-22 대표: 머피 멤버가 아니라 대표가 주는 최종 명단(본명·년생·동네·성별)으로 입장 → yearend/roster {people:{pid:{n,y,a,g}}}
       function hostOrAdmin() {
-        return isAdmin() || get(/databases/$(database)/documents/squads/$(squadId)).data.hostUid == request.auth.uid;
+        return isAdmin() || get(/databases/$(database)/documents/squads/$(squadId)).data.hostUid == request.auth.uid || yearendOps();
+      }
+      // 12-23 대표: 로그인 없이 카톡에서 관리 탭. 대표 폰(익명 uid)만 서버에서 yearend/ops {uids:[..]} 에 등록한다.
+      function yearendOps() {
+        return exists(/databases/$(database)/documents/squads/$(squadId)/yearend/ops)
+          && request.auth.uid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/ops).data.get('uids', []);
       }
       function onRoster(pid) {
         return pid in get(/databases/$(database)/documents/squads/$(squadId)/yearend/roster).data.get('people', {});
       }
       match /yearend/{docId} {
         allow read: if signedIn();
-        allow write: if signedIn() && hostOrAdmin();
+        allow write: if signedIn() && hostOrAdmin() && docId != 'ops';
       }
       // 이름 골라 입장: 익명 계정이 명단의 이름 하나를 '차지'한다. 문서 id = 명단 id, by = 고른 폰의 uid.
       // 먼저 고른 폰이 임자 · 풀기는 본인 또는 벙주/관리자.
