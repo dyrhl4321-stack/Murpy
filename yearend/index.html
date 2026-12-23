@@ -644,7 +644,7 @@ setTimeout(function () {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, onAuthStateChanged, signInAnonymously, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { initializeFirestore, FieldPath, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch }
+import { initializeFirestore, disableNetwork, enableNetwork, FieldPath, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const app = initializeApp({
@@ -659,6 +659,13 @@ const app = initializeApp({
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 // 실시간 연결을 끊어 받기(long polling)로 고정. 기본 방식은 아이폰 엔진에서 새 쪽지·외치기가 안 들어오는 경우가 있었다 (12-23 시험)
 const db = initializeFirestore(app, { experimentalForceLongPolling: true });
+// 폰을 30초 넘게 꺼 뒀다 켜면 끊긴 줄 모르고 기다리는 연결이 있다. 바로 새로 잇는다
+let hidAt = 0, waking = Promise.resolve();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hidAt = Date.now(); return; }
+  if (hidAt && Date.now() - hidAt > 30000) waking = disableNetwork(db).catch(() => {}).then(() => enableNetwork(db)).catch(() => {});
+  hidAt = 0;
+});
 const $ = id => document.getElementById(id);
 const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const SID = new URLSearchParams(location.search).get('sq') || 'smo_530f476eb171f1bb';
@@ -667,7 +674,7 @@ const stateRef = doc(db, 'squads', SID, 'yearend', 'state');
 const rosterRef = doc(db, 'squads', SID, 'yearend', 'roster');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let me = null, P = {}, claims = {}, state = {}, votes = {}, myVote = {}, isAdmin = false;
+let me = null, P = {}, claims = {}, state = {}, allVotes = {}, myVote = {}, isAdmin = false;
 let ready = { r: false, c: false, s: false, k: false }, view = 'splash', mid = null, tab = 'seat', admTab = 'plan';
 
 const name = p => (P[p] && P[p].n) || '알 수 없음';
@@ -701,6 +708,7 @@ async function ownerIn(uid) {
   if (!c.exists() || c.data().by !== uid) await setDoc(at('yearendClaims', ops.me), { by: uid, t: serverTimestamp() });
 }
 document.addEventListener('touchstart', () => {}, { passive: true });   // 아이폰은 이게 있어야 누를 때 색(:active)이 바뀐다
+const slowly = say => setTimeout(() => say('인터넷이 느려요. 화면을 닫지 말고 잠깐만 기다려 주세요'), 4000);
 let toastT = 0;
 function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), Math.max(2600, m.length * 110)); }
 let askDone = null;
@@ -765,7 +773,7 @@ onAuthStateChanged(auth, async u => {
   const kDone = () => { if (!ready.k) { ready.k = true; tick(); } };
   if (KEY) { ownerIn(u.uid).then(() => { keyed = true; setAdmin(); if (view === 'pick') go('main'); }).catch(e => console.warn('owner link', e.code || e.message)).then(kDone); setTimeout(kDone, 8000);
     // 전용 링크를 다른 앱에서도 열면 이름이 그쪽으로 넘어간다. 이 화면으로 돌아오면 다시 가져온다
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && ready.c && !mid) ownerIn(u.uid).catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && ready.c && !mid) waking.then(() => ownerIn(u.uid)).catch(() => {}); });
   } else ready.k = true;
   getDoc(doc(db, 'squads', SID)).then(s => { if (s.exists() && s.data().hostUid === u.uid) { own = true; setAdmin(); } }).catch(() => {});
   onSnapshot(doc(db, 'squads', SID, 'yearend', 'ops'), d => { ops = (d.exists() && d.data().uids) || []; setAdmin(); }, () => {});
@@ -802,6 +810,7 @@ function tick() {
     if (voteUnsub) { voteUnsub(); voteUnsub = null; }
     myVote = {}; resetVote();
     listenInbox();
+    if (mid) loadDraft();
     if (mid) voteUnsub = keep(bad => onSnapshot(doc(db, 'squads', SID, 'yearendVotes', mid), s => { myVote = s.exists() ? s.data() : {}; fillVote(); renderTabs(); }, bad));
   }
   if (view === 'splash') {
@@ -848,7 +857,7 @@ $('pick-grid').addEventListener('click', e => {
 $('cf-no').addEventListener('click', () => close('sh-confirm'));
 $('cf-yes').addEventListener('click', async () => {
   $('cf-yes').disabled = true; $('cf-yes').textContent = '들어가는 중'; $('cf-ok').textContent = '';
-  const slow = setTimeout(() => { $('cf-ok').textContent = '인터넷이 느려요. 잠깐만 기다려 주세요'; }, 4000);
+  const slow = slowly(m => { $('cf-ok').textContent = m; });
   try {
     if (mid) throw new Error('has');
     await setDoc(doc(db, 'squads', SID, 'yearendClaims', chosen), { by: me.uid, t: serverTimestamp() });
@@ -1075,6 +1084,16 @@ function fillVote() {
   if (myVote.t) $('vote-btn').textContent = '투표 고치기';
   if (view === 'main') { if (tab === 'vote') renderVoteState(); if (tab === 'seat') renderSeat(); }
 }
+// 쓰던 투표는 이 폰에 남겨 둔다. 카톡 화면은 잠깐 다른 앱에 다녀와도 새로 열릴 수 있다
+const draftKey = () => 'ye_draft_' + SID + '_' + mid;
+const saveDraft = () => { if (mid) store.set(draftKey(), JSON.stringify({ ...pickVal, toCrush: $('toCrush').value, toCrew: $('toCrew').value })); };
+function loadDraft() {
+  let d = null; try { d = JSON.parse(store.get(draftKey())); } catch (e) {}
+  if (!d) return;
+  ['dresser', 'crush'].forEach(f => { if (P[d[f]]) setPick(f, d[f]); });
+  $('toCrush').value = d.toCrush || ''; $('toCrew').value = d.toCrew || '';
+}
+$('vote').addEventListener('input', saveDraft);
 let pickField = null;
 document.querySelectorAll('.pickbtn').forEach(b => b.addEventListener('click', () => {
   pickField = b.dataset.f; $('sp-title').textContent = pickField === 'dresser' ? '베스트 드레서' : '가장 마음에 드는 사람';
@@ -1092,21 +1111,22 @@ $('sp-q').addEventListener('input', drawSheet);
 $('sp-grid').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   close('sh-pick');
-  if (pickField === 'note') openCompose(b.dataset.p); else setPick(pickField, b.dataset.p);
+  if (pickField === 'note') openCompose(b.dataset.p); else { setPick(pickField, b.dataset.p); saveDraft(); }
 });
 $('sp-x').addEventListener('click', () => close('sh-pick'));
 $('vote').addEventListener('submit', async e => {
   e.preventDefault();
   if (!pickVal.dresser || !pickVal.crush) { $('vote-ok').textContent = '베스트 드레서와 마음에 드는 사람을 골라 주세요'; return; }
   $('vote-btn').disabled = true;
+  const slow = slowly(m => { $('vote-ok').textContent = m; toast(m); });   // 버튼 아래 글은 메뉴에 가릴 수 있다
   try {
     await setDoc(doc(db, 'squads', SID, 'yearendVotes', mid), {
       dresser: pickVal.dresser, crush: pickVal.crush,
       toCrush: $('toCrush').value.trim().slice(0, 300), toCrew: $('toCrew').value.trim().slice(0, 500), t: serverTimestamp()
     });
-    $('vote-ok').textContent = ''; $('vote-btn').textContent = '투표 고치기'; editing = false; renderVoteState(); scrollTo(0, 0); toast('투표했어요. 마감 전까지 고칠 수 있어요');
+    store.set(draftKey(), ''); $('vote-ok').textContent = ''; $('vote-btn').textContent = '투표 고치기'; editing = false; renderVoteState(); scrollTo(0, 0); toast('투표했어요. 마감 전까지 고칠 수 있어요');
   } catch (err) { $('vote-ok').textContent = state.voteOpen ? '저장이 안 됐어요. 다시 눌러 주세요' : '투표가 마감됐어요'; }
-  $('vote-btn').disabled = false;
+  clearTimeout(slow); $('vote-btn').disabled = false;
 });
 
 // ── 채팅 + 외치기 띠
@@ -1158,9 +1178,10 @@ $('composer').addEventListener('submit', async e => {
   if (!text) return;
   if (Date.now() - lastSend < 2000) { toast('2초 뒤에 다시 외쳐 주세요'); return; }
   const asAdmin = isAdmin && (admSend || !mid);
-  lastSend = Date.now(); $('chat-in').value = '';
+  lastSend = Date.now(); $('chat-in').value = ''; const slow = slowly(toast);
   try { await addDoc(collection(db, 'squads', SID, 'yearendChat'), { by: mid || '', text, t: serverTimestamp(), admin: asAdmin }); }
   catch (err) { $('chat-in').value = text; toast('안 보내졌어요. 다시 눌러 주세요'); }
+  clearTimeout(slow);
 });
 function shout(m) {
   if (view !== 'main') return;
@@ -1234,7 +1255,7 @@ $('nt-send').addEventListener('click', async () => {
   const text = $('nt-text').value.trim().slice(0, 100);
   if (!text) { $('nt-ok').textContent = '한마디 적어 주세요'; return; }
   if (Date.now() - lastNote < 3000) { $('nt-ok').textContent = '3초 뒤에 다시 눌러 주세요'; return; }
-  lastNote = Date.now(); $('nt-send').disabled = true;
+  lastNote = Date.now(); $('nt-send').disabled = true; $('nt-ok').textContent = ''; const slow = slowly(m => { $('nt-ok').textContent = m; });
   try {
     const id = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), b = writeBatch(db);
     b.set(doc(db, 'squads', SID, 'yearendNoteLog', id), { from: mid, to: noteTo, text, t: serverTimestamp() });
@@ -1243,7 +1264,7 @@ $('nt-send').addEventListener('click', async () => {
     store.set(sentKey(), JSON.stringify([...sentList(), { to: noteTo, text }].slice(-50)));
     close('sh-note'); renderNotes(); toast(name(noteTo) + ' 님에게 보냈어요');
   } catch (e) { $('nt-ok').textContent = '안 보내졌어요. 다시 눌러 주세요'; }
-  $('nt-send').disabled = false;
+  clearTimeout(slow); $('nt-send').disabled = false;
 });
 // 앞에서 쪽지 읽을 때 화면이 보여도 안 들키게, 보낸 사람은 기본으로 가린다
 let hideFrom = false;
@@ -1279,8 +1300,8 @@ const poolOf = t => inPlay(t).filter(p => !picked().includes(p));
 function renderPools() {
   const ts = state.seats ? layoutOf().tables.map(t => t.id) : [];
   if (poolT && !ts.includes(poolT)) poolT = 0;
-  $('pools').innerHTML = [[0, '입장한 사람 전체']].concat(ts.map(t => [t, t + '번 테이블'])).map(([t, l]) =>
-    '<button class="pill' + (t === poolT ? ' on' : '') + '" data-t="' + t + '">' + l + ' ' + poolOf(t).length + '명</button>').join('');
+  put('pools', [[0, '입장한 사람 전체']].concat(ts.map(t => [t, t + '번 테이블'])).map(([t, l]) =>
+    '<button class="pill' + (t === poolT ? ' on' : '') + '" data-t="' + t + '">' + l + ' ' + poolOf(t).length + '명</button>').join(''));
   const done = picked();
   $('picked').innerHTML = done.length ? '<p class="help">이미 뽑힌 사람: ' + done.map(p => esc(name(p))).join(', ') + '</p><button class="pill" id="pick-reset" style="margin-top:8px">처음부터 다시 뽑기</button>' : '';
 }
@@ -1427,7 +1448,7 @@ function renderRun() {
   $('seat-info').textContent = '명단 ' + all.length + '명, 자리 ' + totalCap + '석' + (totalCap < all.length ? '. 자리가 모자라요. 배치도 탭에서 자리 수를 늘려 주세요' : '');
   $('shuffle').textContent = state.seats ? '다시 섞기' : '섞기';
   const late = all.filter(p => !(seats[p] && lay.tables.some(t => t.id === seats[p])));
-  $('late').innerHTML = state.seats && late.length ? '<div class="warn"><span>자리 없는 사람 ' + late.length + '명</span><button class="pill" id="late-go">빈자리에 넣기</button></div>' : '';
+  put('late', state.seats && late.length ? '<div class="warn"><span>자리 없는 사람 ' + late.length + '명</span><button class="pill" id="late-go">빈자리에 넣기</button></div>' : '');
   if ($('late-go')) $('late-go').onclick = placeLate;
   const by = {}; Object.keys(seats).forEach(p => { if (P[p]) (by[seats[p]] = by[seats[p]] || []).push(p); });
   put('tlist', state.seats ? lay.tables.map(t => '<div class="t"><div class="tt">' + t.id + '번 테이블<span>' + (by[t.id] || []).length + ' / ' + t.cap + '석</span></div><div class="chips">' +
@@ -1435,7 +1456,7 @@ function renderRun() {
   $('move-help').textContent = state.seats ? '이름을 누르면 다른 테이블로 옮길 수 있어요. 흐린 이름은 아직 앱에 안 들어온 사람이에요' : '';
   $('vote-tg').textContent = state.voteOpen ? '투표 마감' : (state.voteClosedAt ? '투표 다시 열기' : '투표 열기');
   $('vote-tg').className = state.voteOpen ? 'cta ghost wide' : 'cta wide';
-  const vs = inPlay(0), no = vs.filter(p => !votes[p]);
+  const vs = inPlay(0), no = vs.filter(p => !allVotes[p]);
   $('vote-info').textContent = state.voteOpen ? '들어온 ' + vs.length + '명 중 ' + (vs.length - no.length) + '명 투표했어요' : (state.voteClosedAt ? '마감했어요' : '열면 모두의 투표 탭에 바로 떠요');
   $('vote-no').textContent = state.voteOpen && no.length ? '아직 안 한 사람: ' + no.map(name).join(', ') : '';
 }
@@ -1478,7 +1499,7 @@ $('add-form').addEventListener('submit', async e => {
 });
 $('shuffle').addEventListener('click', async () => {
   const lay = layoutOf();
-  if (state.seats && !await ask('지금 자리를 다 새로 섞을까요? 모두의 테이블이 바뀌어요', '다시 섞기')) return;
+  if (!await (state.seats ? ask('지금 자리를 다 새로 섞을까요? 모두의 테이블이 바뀌어요', '다시 섞기') : ask('명단 ' + people().length + '명 중 ' + people().filter(p => claims[p]).length + '명이 들어왔어요. 섞으면 모두의 폰에 자리가 바로 떠요', '섞기'))) return;
   $('shuffle').disabled = true;
   const g = genderMap(), here = p => !!claims[p], first = deal(people().filter(here), g, lay.tables);   // 온 사람끼리 먼저 고르게 나누고, 안 온 사람은 남는 자리에
   try { await setDoc(stateRef, { layout: lay, seats: deal(people().filter(p => !here(p)), g, lay.tables, first), seatedAt: serverTimestamp() }, { mergeFields: ['layout', 'seats', 'seatedAt'] }); }
@@ -1525,14 +1546,14 @@ function listenVotes() {
   if (votesOn) return renderRes(); votesOn = true;
   onSnapshot(collection(db, 'squads', SID, 'yearendNoteLog'), snap => { noteLog = []; snap.forEach(d => noteLog.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); renderNoteLog(); },
     e => { $('r-notes').innerHTML = '<p class="muted">쪽지를 못 읽었어요: ' + esc(e.message) + '</p>'; });
-  onSnapshot(collection(db, 'squads', SID, 'yearendVotes'), snap => { votes = {}; snap.forEach(d => { votes[d.id] = d.data(); }); renderRes(); if (tab === 'run') renderRun(); },
+  onSnapshot(collection(db, 'squads', SID, 'yearendVotes'), snap => { allVotes = {}; snap.forEach(d => { allVotes[d.id] = d.data(); }); renderRes(); if (tab === 'run') renderRun(); },
     e => { $('r-couple').innerHTML = '<p class="muted">결과를 못 읽었어요: ' + esc(e.message) + '</p>'; });
 }
-function tally(v, f) { const c = {}; Object.values(v).forEach(x => { if (x[f]) c[x[f]] = (c[x[f]] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); }
+function tally(v, f) { const c = {}; Object.values(v).forEach(x => { if (P[x[f]]) c[x[f]] = (c[x[f]] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); }
 function couples(v) {
   const out = [], seen = new Set();
   Object.keys(v).forEach(a => {
-    const b = v[a].crush; if (!b || !v[b] || v[b].crush !== a) return;
+    const b = v[a].crush; if (!P[b] || !v[b] || v[b].crush !== a) return;
     const k = [a, b].sort().join('|'); if (seen.has(k)) return; seen.add(k);
     out.push({ a, b, rivals: Object.keys(v).filter(x => x !== a && x !== b && (v[x].crush === a || v[x].crush === b)) });
   });
@@ -1540,10 +1561,11 @@ function couples(v) {
 }
 window.__couples = couples;
 function rank(rows, crowd) {
-  return rows.length ? rows.map(([p, c], i) => '<span class="n num">' + (i + 1) + '</span><span>' + esc(name(p)) + (crowd && crowd.has(p) ? '<span class="crowd">몰림</span>' : '') + '</span><span class="v">' + c + '표</span>').join('')
+  return rows.length ? rows.map(([p, c]) => '<span class="n num">' + (rows.findIndex(x => x[1] === c) + 1) + '</span><span>' + esc(name(p)) + (crowd && crowd.has(p) ? '<span class="crowd">몰림</span>' : '') + '</span><span class="v">' + c + '표</span>').join('')
     : '<p class="muted" style="grid-column:1/-1">아직 없어요</p>';
 }
 function renderRes() {
+  const votes = Object.fromEntries(Object.entries(allVotes).filter(([p]) => P[p]));   // 명단에서 뺀 사람 표는 안 센다
   const cs = couples(votes), inCouple = new Set(cs.flatMap(c => [c.a, c.b]));
   const crushRows = tally(votes, 'crush');
   const crowd = new Set(crushRows.filter(([p, c]) => c >= 2 && !inCouple.has(p)).map(([p]) => p));
