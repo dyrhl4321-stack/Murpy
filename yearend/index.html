@@ -183,6 +183,7 @@
   .hero .ds{font-size:14.5px;color:var(--dim);margin-top:4px}
   .hero .mates{text-align:left}
   .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .tile:only-child{grid-column:1 / -1}
   .tile{background:var(--s1);border-radius:var(--r);padding:15px 16px 14px;text-align:left;transition:transform .15s var(--ease)}
   .tile:active{transform:scale(.98)}
   .tile i{font-size:24px;color:var(--dim)}
@@ -671,6 +672,7 @@ const yy = y => { y = String(y || '').replace(/\D/g, ''); return y ? y.slice(-2)
 const sub = p => { const x = P[p] || {}; return [yy(x.y), x.a].filter(Boolean).join(', '); };
 const byName = (a, b) => name(a).localeCompare(name(b), 'ko');
 const people = () => Object.keys(P).sort(byName);
+const isHost = p => !!(P[p] && P[p].host);   // 모임장(명단의 host: true)은 투표와 랜덤 지목에서 빠진다. 자리, 쪽지, 확성기는 그대로
 const open = id => $(id).classList.add('on');
 const close = id => $(id).classList.remove('on');
 document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) { if (s.id === 'sh-ask' && askDone) askDone(false); s.classList.remove('on'); } }));
@@ -878,7 +880,7 @@ $('me-un').addEventListener('click', async () => {
 const ADM = ['plan', 'run', 'map', 'res'];
 const TABS = [['seat', '내 자리', 'ph-armchair'], ['chat', '확성기', 'ph-megaphone-simple'], ['note', '몰래 쪽지', 'ph-envelope-simple'], ['vote', '투표', 'ph-check-square']];
 function renderTabs() {
-  const ts = isAdmin ? TABS.concat([['adm', '관리', 'ph-sliders-horizontal']]) : TABS, cur = ADM.includes(tab) ? 'adm' : tab;
+  const mine = isHost(mid) ? TABS.filter(t => t[0] !== 'vote') : TABS, ts = isAdmin ? mine.concat([['adm', '관리', 'ph-sliders-horizontal']]) : mine, cur = ADM.includes(tab) ? 'adm' : tab;
   $('tabbar').style.gridTemplateColumns = 'repeat(' + ts.length + ',1fr)';
   const voteDot = state.voteOpen && mid && !myVote.t;
   put('tabbar', ts.map(([k, l, ic]) => '<button data-k="' + k + '"' + (k === cur ? ' class="on"' : '') + '><i class="ph' + (k === cur ? '-fill' : '') + ' ' + ic + '"></i>' + l +
@@ -996,7 +998,7 @@ function homeMore(now) {
   const tile = (k, hot, ic, t, d) => '<button class="tile' + (hot ? ' hot' : '') + '" data-k="' + k + '"><i class="ph' + (hot ? '-fill' : '') + ' ' + ic + '"></i><b>' + t + '</b><span>' + d + '</span></button>';
   return (adm && now - tOf(adm) < 30 * 6e4 ? '<div class="pin" style="position:static;margin-bottom:10px"><i class="ph-fill ph-megaphone-simple"></i><div><b>' + hm(tOf(adm)) + ' 공지</b>' + esc(adm.text) + '</div></div>' : '') +
     '<div class="tiles">' + tile('note', n, 'ph-envelope-simple', '몰래 쪽지', n ? '안 연 쪽지 ' + n + '개' : inbox.length ? '받은 쪽지 ' + inbox.length + '개' : '이름 없이 보내기') +
-    tile('vote', todo, 'ph-check-square', '최종 투표', state.voteOpen ? (myVote.t ? '투표했어요' : '아직 안 했어요') : state.voteClosedAt ? '마감했어요' : '아직 안 열렸어요') + '</div>';
+    (isHost(mid) ? '' : tile('vote', todo, 'ph-check-square', '최종 투표', state.voteOpen ? (myVote.t ? '투표했어요' : '아직 안 했어요') : state.voteClosedAt ? '마감했어요' : '아직 안 열렸어요')) + '</div>';
 }
 function renderSeat() {
   const t = mid && state.seats && state.seats[mid], now = Date.now();
@@ -1077,7 +1079,7 @@ document.querySelectorAll('.pickbtn').forEach(b => b.addEventListener('click', (
 }));
 function drawSheet() {
   const q = $('sp-q').value.trim();
-  const list = people().filter(p => p !== mid && (!q || name(p).includes(q)));
+  const list = people().filter(p => p !== mid && (pickField === 'note' || !isHost(p)) && (!q || name(p).includes(q)));
   $('sp-grid').innerHTML = list.length ? list.map(p => '<button data-p="' + esc(p) + '"' + (pickField !== 'note' && pickVal[pickField] === p ? ' class="sel"' : '') + '>' + esc(name(p)) + '<small>' + esc(yy(P[p].y)) + '</small></button>').join('')
     : '<p class="muted" style="grid-column:1/-1">찾는 이름이 없어요</p>';
 }
@@ -1268,7 +1270,7 @@ let seenPick = null, poolT = 0, rolling = false;
 // shortcut: 뽑힌 사람 목록은 운영진 폰 메모리에만 둠, 새로고침하면 다시 다 나옴 (행사 중 한 번 쓰는 용도라 충분)
 const pickedIds = new Set();
 function poolOf(t) {
-  const inIds = people().filter(p => claims[p] && !pickedIds.has(p));
+  const inIds = people().filter(p => claims[p] && !isHost(p) && !pickedIds.has(p));
   return t ? inIds.filter(p => state.seats && state.seats[p] === t) : inIds;
 }
 function renderPools() {
