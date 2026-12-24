@@ -528,6 +528,7 @@
         <div class="h">자리 섞기</div>
         <p class="muted" id="seat-info"></p>
         <button class="cta acc wide" id="shuffle" style="margin-top:14px">섞기</button>
+        <button class="cta ghost wide hide" id="seat-reset" style="margin-top:8px">자리 초기화</button>
         <div id="late"></div>
         <div class="tlist" id="tlist"></div>
         <p class="help" id="move-help"></p>
@@ -1061,8 +1062,10 @@ function renderSeat() {
   }
   const ms = matesOf(t);
   put('seat-box', '<div class="hero">' + plate(t, '번 테이블') + (ms.length ? '<p class="ttl">' + ms.length + '명과 같이 앉아요</p>' +
-    '<div class="mates">' + ms.map(p => '<div class="mate"><b>' + esc(name(p)) + '</b>' + (sub(p) ? '<small>' + esc(sub(p)) + '</small>' : '') + '</div>').join('') + '</div>' : '') + '</div>');
+    '<div class="mates">' + ms.map(p => '<div class="mate"><b>' + esc(name(p)) + '</b>' + (sub(p) ? '<small>' + esc(sub(p)) + '</small>' : '') + '</div>').join('') + '</div>' : '') + '</div>' +
+    (isAdmin ? '<button class="cta ghost wide" data-a="seat-reset" style="margin-bottom:12px">자리 초기화</button>' : ''));
 }
+$('seat-box').addEventListener('click', e => { if (e.target.closest('[data-a=seat-reset]')) resetSeats(); });
 $('home-more').addEventListener('click', e => { const b = e.target.closest('.tile'); if (b) toTab(b.dataset.k); });
 setInterval(() => { if (view === 'main' && tab === 'seat') renderSeat(); }, 20000);
 
@@ -1495,6 +1498,7 @@ function renderRun() {
   const totalCap = lay.tables.reduce((s, t) => s + t.cap, 0);
   $('seat-info').textContent = '명단 ' + all.length + '명, 자리 ' + totalCap + '석' + (totalCap < all.length ? '. 자리가 모자라요. 배치도 탭에서 자리 수를 늘려 주세요' : '');
   $('shuffle').textContent = state.seats ? '다시 섞기' : '섞기';
+  $('seat-reset').classList.toggle('hide', !state.seats);
   const late = all.filter(p => !(seats[p] && lay.tables.some(t => t.id === seats[p])));
   put('late', state.seats && late.length ? '<div class="warn"><span>자리 없는 사람 ' + late.length + '명</span><button class="pill" id="late-go">빈자리에 넣기</button></div>' : '');
   if ($('late-go')) $('late-go').onclick = placeLate;
@@ -1554,6 +1558,13 @@ $('shuffle').addEventListener('click', async () => {
   catch (e) { toast('저장이 안 됐어요: ' + e.message); }
   $('shuffle').disabled = false;
 });
+// 섞기 전으로: 자리만 지운다. 입장, 쪽지, 투표, 배치도는 그대로
+async function resetSeats() {
+  if (!await ask('자리를 섞기 전으로 되돌릴까요? 모두의 폰에서 테이블 번호가 사라져요', '초기화')) return;
+  try { await setDoc(stateRef, { seats: null, seatedAt: null }, { mergeFields: ['seats', 'seatedAt'] }); toast('섞기 전으로 되돌렸어요'); }
+  catch (e) { toast('안 됐어요: ' + e.message); }
+}
+$('seat-reset').addEventListener('click', resetSeats);
 async function placeLate() {
   const lay = layoutOf(), seats = {};
   Object.keys(state.seats || {}).forEach(p => { if (P[p] && lay.tables.some(t => t.id === state.seats[p])) seats[p] = state.seats[p]; });
