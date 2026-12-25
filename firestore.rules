@@ -493,6 +493,18 @@ service cloud.firestore {
           && request.resource.data.get('toCrew', '') is string && request.resource.data.get('toCrew', '').size() <= 500;
         allow delete: if false;
       }
+      // 익명 질문(12-25 대표): 이름은 안 받는다. 문서 id = sha256(uid_질문번호) 라 폰 하나가 질문마다 한 번만 답할 수 있다
+      match /yearendAsk/{aid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['n', 'a', 'tb'])
+          && request.resource.data.n is int && request.resource.data.a is bool
+          && request.resource.data.tb is int && request.resource.data.tb >= 0 && request.resource.data.tb <= 99
+          && aid == hashing.sha256(request.auth.uid + '_' + string(request.resource.data.n)).toHexString().lower()
+          && get(/databases/$(database)/documents/squads/$(squadId)/yearend/state).data.get('ask', {}).get('n', 0) == request.resource.data.n
+          && get(/databases/$(database)/documents/squads/$(squadId)/yearend/state).data.get('ask', {}).get('on', false) == true;
+        allow update, delete: if false;
+      }
       // 외치기 채팅(12-22 대표: 게임 확성기처럼 누가 치면 모두 화면에 뜨고, 친 건 채팅창에 다 남게)
       // by = 명단 id(운영진이 명단에 없으면 ''), admin = 운영진 글. 지우기는 운영진 또는 쓴 사람.
       match /yearendChat/{msgId} {
