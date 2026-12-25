@@ -757,6 +757,7 @@ function onBack() {
   if (askDone) askDone(false);
   else if (sh) sh.classList.remove('on');
   else if (!$('roul').classList.contains('hide')) { if ($('roul-ok').style.visibility !== 'hidden') $('roul-ok').click(); }
+  else if (revealing) { if ($('rv-ok')) $('rv-ok').click(); }
   else if (gameOn()) endGame();
   else if (tab !== 'seat') toTab('seat');
   else return history.back();
@@ -803,21 +804,25 @@ onAuthStateChanged(auth, async u => {
   } else ready.k = true;
   getDoc(doc(db, 'squads', SID)).then(s => { if (s.exists() && s.data().hostUid === u.uid) { own = true; setAdmin(); } }).catch(() => {});
   onSnapshot(doc(db, 'squads', SID, 'yearend', 'ops'), d => { ops = (d.exists() && d.data().uids) || []; setAdmin(); }, () => {});
-  onSnapshot(rosterRef, snap => { P = (snap.exists() && snap.data().people) || {}; ready.r = true; tick(); }, retry);
+  const redo = bad => e => { retry(e); bad(); };
+  keep(bad => onSnapshot(rosterRef, snap => { P = (snap.exists() && snap.data().people) || {}; ready.r = true; tick(); }, redo(bad)));
   // 서버가 받아 준 이름만 인정한다. 저장 중인 이름으로 먼저 쪽지함·투표를 열면 서버가 거절하고 그 뒤로 쪽지가 영영 안 온다
-  onSnapshot(collection(db, 'squads', SID, 'yearendClaims'), { includeMetadataChanges: true }, snap => { claims = {}; snap.forEach(d => { if (!d.metadata.hasPendingWrites) claims[d.id] = d.data(); }); ready.c = true; tick(); }, retry);
-  onSnapshot(stateRef, snap => {
+  keep(bad => onSnapshot(collection(db, 'squads', SID, 'yearendClaims'), { includeMetadataChanges: true }, snap => { claims = {}; snap.forEach(d => { if (!d.metadata.hasPendingWrites) claims[d.id] = d.data(); }); ready.c = true; tick(); }, redo(bad)));
+  keep(bad => onSnapshot(stateRef, snap => {
     state = snap.exists() ? snap.data() : {};
     const k = state.pick && state.pick.k;
     if (!ready.s || view !== 'main') seenPick = k;          // 처음 열었을 때·입장 전에 이미 있던 지목은 다시 안 돌린다
     else if (k && k !== seenPick) { seenPick = k; if (isFresh(state.pick.at)) runRoulette(state.pick); }
     ready.s = true; tick();
-  }, retry);
+  }, redo(bad)));
   listenChat();
 });
 
 // 폰이 꺼져 있다 켜지면 밀린 게 한꺼번에 온다. 2분 넘은 건 화면에 띄우지 않는다
-const isFresh = t => !(t && t.toMillis) || Date.now() - t.toMillis() < 120000;
+// 시계를 몇 분 빠르게 맞춰 둔 폰은 방금 온 것도 옛것으로 보인다. 서버 시각과의 차이를 빼고 잰다
+let skew = 0;
+fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(r => { skew = Date.now() - Date.parse(r.headers.get('date')) || 0; }).catch(() => {});
+const isFresh = t => !(t && t.toMillis) || Date.now() - skew - t.toMillis() < 120000;
 // 듣기가 끊기면(거절·오류) 3초 뒤 다시 붙는다
 function keep(start) {
   let off = null, dead = false;
@@ -1051,7 +1056,7 @@ function homeMore(now) {
     (isHost(mid) ? '' : tile('vote', todo, 'ph-check-square', '최종 투표', state.voteOpen ? (myVote.t ? '투표했어요' : '아직 안 했어요') : state.voteClosedAt ? '마감했어요' : '아직 안 열렸어요')) + '</div>';
 }
 function renderSeat() {
-  const t = mid && state.seats && state.seats[mid], now = Date.now();
+  const t = mid && state.seats && state.seats[mid], now = Date.now() - skew;
   $('map-card').classList.toggle('hide', !state.layout);
   if (state.layout) put('map-me', mapHtml(layoutOf(), { mine: t }));
   put('home-more', homeMore(now));
@@ -1070,24 +1075,26 @@ $('home-more').addEventListener('click', e => { const b = e.target.closest('.til
 setInterval(() => { if (view === 'main' && tab === 'seat') renderSeat(); }, 20000);
 
 // 섞은 직후(또는 옮겨진 직후) 한 번: 3, 2, 1 뒤에 테이블 번호
-let revealing = false;
+let revealing = null;   // 지금 번호 화면에 띄운 자리(key)
 function maybeReveal() {
   const t = mid && state.seats && state.seats[mid];
-  if (!t || !state.seatedAt || revealing) return;
-  const key = 'ye_seen_' + SID + '_' + mid + '_' + (state.seatedAt.toMillis ? state.seatedAt.toMillis() : 'x') + '_' + t;
-  if (store.get(key)) return;
-  store.set(key, '1'); revealing = true; endGame();
-  const R = $('reveal'); R.classList.remove('hide');
+  const key = t && state.seatedAt ? 'ye_seen_' + SID + '_' + mid + '_' + (state.seatedAt.toMillis ? state.seatedAt.toMillis() : 'x') + '_' + t : null, R = $('reveal');
+  // 확인을 안 누른 사이 다시 섞거나 초기화하면 예전 번호를 내린다. 안 그러면 엉뚱한 테이블로 간다
+  if (revealing && revealing !== key) { R.classList.add('hide'); revealing = null; }
+  if (!key || revealing || store.get(key)) return;
+  store.set(key, '1'); revealing = key; endGame();
+  R.classList.remove('hide');
   const done = () => {
     const ms = matesOf(t);
     R.innerHTML = '<div class="res pop">' + plate(t, '번 테이블') + '</div>' +
       (ms.length ? '<p class="rm">' + ms.map(p => esc(name(p))).join(', ') + ' 님과 같이 앉아요</p>' : '') +
       '<button class="cta" id="rv-ok">확인</button>';
-    $('rv-ok').onclick = () => { R.classList.add('hide'); revealing = false; toTab('seat'); };
+    $('rv-ok').onclick = () => { R.classList.add('hide'); revealing = null; toTab('seat'); };
   };
   if (reduce) return done();
   let n = 3;
   const step = () => {
+    if (revealing !== key) return;
     if (n === 0) return done();
     R.innerHTML = '<p class="lead">자리가 정해졌어요</p><div class="cnt num pop">' + n + '</div>'; n--; setTimeout(step, 750);
   };
@@ -1175,15 +1182,15 @@ const tOf = m => (m.t && m.t.toDate) ? m.t.toDate() : new Date();
 const hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const sender = m => m.admin ? '운영진' : name(m.by);
 function listenChat() {
-  onSnapshot(query(collection(db, 'squads', SID, 'yearendChat'), orderBy('t', 'desc'), limit(200)), snap => {
+  keep(bad => onSnapshot(query(collection(db, 'squads', SID, 'yearendChat'), orderBy('t', 'desc'), limit(200)), snap => {
     const fresh = chatFirst ? [] : snap.docChanges().filter(c => c.type === 'added').map(c => ({ id: c.doc.id, ...c.doc.data({ serverTimestamps: 'estimate' }) }));
     const first = chatFirst; chatFirst = false;
     chat = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
     const watching = view === 'main' && tab === 'chat';
     if (first) { const seen = +store.get(chatKey) || 0; if (seen) unread = chat.filter(m => tOf(m).getTime() > seen).length; else sawChat(); }
-    fresh.sort((a, b) => tOf(a) - tOf(b)).forEach(m => { if (!watching) { unread++; if (Date.now() - tOf(m) < 120000) shout(m); } });
+    fresh.sort((a, b) => tOf(a) - tOf(b)).forEach(m => { if (!watching) { unread++; if (isFresh(m.t)) shout(m); } });
     if (view === 'main') { if (tab === 'chat') renderChat(fresh.length > 0); if (tab === 'seat') renderSeat(); renderTabs(); }
-  }, () => { $('clist').innerHTML = '<p class="empty">채팅을 못 불러왔어요. 새로고침해 주세요</p>'; });
+  }, () => { chatFirst = true; bad(); }));
 }
 const chatKey = 'ye_chat_' + SID;
 function sawChat() { unread = 0; store.set(chatKey, chat.length ? tOf(chat[chat.length - 1]).getTime() : 1); }
@@ -1603,10 +1610,10 @@ function drawSeg() {   // 투표를 마감하기 전엔 쪽지가 먼저, 마감
 function listenVotes() {
   drawSeg();
   if (votesOn) return renderRes(); votesOn = true;
-  onSnapshot(collection(db, 'squads', SID, 'yearendNoteLog'), snap => { noteLog = []; snap.forEach(d => noteLog.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); renderNoteLog(); },
-    e => { $('r-notes').innerHTML = '<p class="muted">쪽지를 못 읽었어요: ' + esc(e.message) + '</p>'; });
-  onSnapshot(collection(db, 'squads', SID, 'yearendVotes'), snap => { allVotes = {}; snap.forEach(d => { allVotes[d.id] = d.data(); }); renderRes(); if (tab === 'run') renderRun(); },
-    e => { $('r-couple').innerHTML = '<p class="muted">결과를 못 읽었어요: ' + esc(e.message) + '</p>'; });
+  keep(bad => onSnapshot(collection(db, 'squads', SID, 'yearendNoteLog'), snap => { noteLog = []; snap.forEach(d => noteLog.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); renderNoteLog(); },
+    e => { $('r-notes').innerHTML = '<p class="muted">쪽지를 못 읽었어요: ' + esc(e.message) + '</p>'; bad(); }));
+  keep(bad => onSnapshot(collection(db, 'squads', SID, 'yearendVotes'), snap => { allVotes = {}; snap.forEach(d => { allVotes[d.id] = d.data(); }); renderRes(); if (tab === 'run') renderRun(); },
+    e => { $('r-couple').innerHTML = '<p class="muted">결과를 못 읽었어요: ' + esc(e.message) + '</p>'; bad(); }));
 }
 function tally(v, f) { const c = {}; Object.values(v).forEach(x => { if (P[x[f]]) c[x[f]] = (c[x[f]] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); }
 function couples(v) {
