@@ -836,7 +836,7 @@ function signIn() {
 }
 onAuthStateChanged(auth, async u => {
   if (!u) { if (!me) signIn(); return; }
-  if (me) return;
+  if (me) { if (me.uid !== u.uid) location.reload(); return; }   // 같은 폰에서 머피에 로그인하면 계정이 바뀐다. 옛 계정으로 이름을 고르면 서버가 거절한다
   me = u;
   // 관리 탭은 대표 폰에만: 스쿼드 주인 계정이거나 yearend/ops 에 등록된 폰. 서버 규칙도 같은 기준이라 화면만 고쳐서는 못 쓴다
   let own = u.email === ADMIN_EMAIL && u.emailVerified, ops = [], keyed = false;
@@ -946,7 +946,8 @@ $('cf-yes').addEventListener('click', async () => {
     await setDoc(doc(db, 'squads', SID, 'yearendClaims', chosen), { by: me.uid, t: serverTimestamp() });
     claims[chosen] = { by: me.uid }; mid = null; tick(); close('sh-confirm'); go('main');
   } catch (e) {
-    $('cf-ok').textContent = e.message === 'has' ? '이 폰은 이미 ' + name(mid) + ' 님으로 들어와 있어요' : '방금 다른 폰이 이 이름을 골랐어요. 운영진에게 말해 주세요';
+    $('cf-ok').textContent = e.message === 'has' ? '이 폰은 이미 ' + name(mid) + ' 님으로 들어와 있어요' : claims[chosen] && claims[chosen].by !== me.uid ? '방금 다른 폰이 이 이름을 골랐어요. 운영진에게 말해 주세요' : '접속이 풀렸어요. 화면을 다시 열게요';
+    if (e.message !== 'has' && !(claims[chosen] && claims[chosen].by !== me.uid)) { broken = /permission-denied|unauthenticated/.test(e.code || ''); setTimeout(again, 1500); }
   }
   clearTimeout(slow); $('cf-yes').disabled = false; $('cf-yes').textContent = '맞아요';
 });
