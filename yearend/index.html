@@ -931,10 +931,16 @@ function drawPick() {
     : '<p class="muted" style="grid-column:1/-1">' + (q ? '찾는 이름이 없어요' : '명단이 아직 없어요') + '</p>');
 }
 $('pick-q').addEventListener('input', drawPick);
-$('pick-grid').addEventListener('click', e => {
+$('pick-grid').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const p = b.dataset.p;
-  if (claims[p] && claims[p].by !== me.uid) { toast(name(p) + ' 님은 이미 다른 폰으로 들어왔어요. 본인인데 이렇게 나오면 운영진에게 말해 주세요'); return; }
+  if (claims[p] && claims[p].by !== me.uid) {   // 카톡에서 열었다가 사파리로 다시 열면 앱에는 다른 폰으로 보인다. 본인이면 직접 옮긴다
+    if (isHost(p)) { toast('이 이름은 옮길 수 없어요'); return; }
+    if (!await ask(name(p) + ' 님은 다른 화면으로 먼저 들어와 있어요. 본인이면 이 화면으로 옮겨 드려요', '본인이에요')) return;
+    try { await setDoc(doc(db, 'squads', SID, 'yearendClaims', p), { by: me.uid, t: serverTimestamp() }); claims[p] = { by: me.uid }; tick(); go('main'); }
+    catch (err) { toast(name(p) + ' 님은 이미 투표를 해서 여기서는 옮길 수 없어요. 운영진에게 말해 주세요'); }
+    return;
+  }
   chosen = p; $('cf-name').textContent = name(p) + ' 님'; $('cf-sub').textContent = sub(p); $('cf-ok').textContent = ''; open('sh-confirm');
 });
 $('cf-no').addEventListener('click', () => close('sh-confirm'));

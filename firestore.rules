@@ -476,8 +476,12 @@ service cloud.firestore {
           && onRoster(pid);
         allow delete: if signedIn() && (hostOrAdmin() || resource.data.by == request.auth.uid);
         // 관리 폰은 이미 들어온 이름을 자기 폰으로 옮길 수 있다(대표가 다른 앱에서 다시 열 때)
-        allow update: if signedIn() && hostOrAdmin()
-          && request.resource.data.keys().hasOnly(['by', 't']) && request.resource.data.by == request.auth.uid;
+        // 손님도 본인 이름을 새로 연 화면으로 옮길 수 있다(12-26 대표). 투표한 이름은 답이 보이므로 운영진만 푼다
+        allow update: if signedIn()
+          && request.resource.data.keys().hasOnly(['by', 't']) && request.resource.data.by == request.auth.uid
+          && (hostOrAdmin() || (onRoster(pid)
+            && pid != get(/databases/$(database)/documents/squads/$(squadId)/yearend/ops).data.get('me', '')
+            && !exists(/databases/$(database)/documents/squads/$(squadId)/yearendVotes/$(pid))));
       }
       function voterOf(pid) {
         return pid is string && pid.size() > 0
