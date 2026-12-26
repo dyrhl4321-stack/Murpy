@@ -221,6 +221,14 @@
   .map.view .cell:not(.tb):not(.door){border-color:transparent}
   .map.edit .cell{cursor:pointer}
   .map.view .cell:not(.tb){aspect-ratio:auto;min-height:36px}
+  .sk{position:relative;aspect-ratio:1/1.12;border:2px solid var(--s3);border-radius:14px}
+  .sk .cell,.sk .mk{position:absolute;aspect-ratio:auto}
+  .sk .cell.tb{flex-direction:row;justify-content:space-between;padding:0 7px;border-radius:16px}
+  .sk .cell.tb .pips{flex-direction:column;height:auto;margin:0;gap:5px}
+  .sk .cell.tb>div:nth-child(2){text-align:center}
+  .sk .cell.tb span{display:block}
+  .sk .mk{display:flex;align-items:center;justify-content:center;font-size:11.5px;line-height:1;font-weight:700;color:var(--dim);background:var(--s3);border-radius:6px;white-space:nowrap}
+  .sk .mk.v{writing-mode:vertical-rl;letter-spacing:.1em}
 
   /* ── 투표 */
   .q{display:block;font-size:15px;font-weight:800;margin:22px 0 8px}
@@ -385,6 +393,9 @@
   #roul .info .tb{font-size:22px;font-weight:900}
   #roul .info .sub{margin-top:4px;font-size:15px;color:var(--dim)}
   #roul .me{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:8px 14px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font-size:16px;font-weight:900}
+  #roul .names{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-weight:900;letter-spacing:-.04em;line-height:1.15;font-size:clamp(38px,13vw,60px);color:var(--acc)}
+  #roul .names .cnt{font-size:120px;line-height:1;color:var(--tx)}
+  #roul .names .ph-fill{font-size:34px}
   #roul .cf{position:absolute;left:50%;top:50%;width:7px;height:13px;border-radius:2px;pointer-events:none;animation:rlCf 1.2s cubic-bezier(.2,.7,.3,1) forwards}
   @keyframes rlFlash{0%{background:rgba(226,184,102,.5)}100%{background:var(--acc-soft)}}
   @keyframes rlPop{0%{transform:scale(1)}50%{transform:scale(1.14)}100%{transform:scale(1.06)}}
@@ -595,8 +606,8 @@
       <div class="card"><div class="h">서로 쪽지 보낸 사이</div><div id="r-npair"></div></div>
       </div>
       <div data-g="vote">
-      <div class="card"><div class="h">서로 고른 사람</div><div id="r-couple"></div></div>
       <div class="card"><div class="h">베스트 드레서</div><div class="rank" id="r-dresser"></div></div>
+      <div class="card"><div class="h">서로 고른 사람</div><div id="r-couple"></div></div>
       <div class="card"><div class="h">마음에 드는 사람 득표</div><div class="rank" id="r-crush"></div></div>
       </div>
       <div data-g="word">
@@ -644,6 +655,7 @@
     <button class="cta ghost" id="ps-release">입장 풀기</button>
     <button class="cta ghost" id="ps-remove">명단에서 빼기</button>
     <button class="cta" id="ps-x">닫기</button>
+    <p class="help" id="ps-help">먼저 집에 간 사람은 입장 풀기를 눌러 주세요. 랜덤 지목에 안 나와요</p>
   </div>
 </div></div>
 <div class="sheet" id="sh-add"><div class="sheet-in">
@@ -850,6 +862,9 @@ onAuthStateChanged(auth, async u => {
     const k = state.pick && state.pick.k;
     if (!ready.s || view !== 'main') seenPick = k;          // 처음 열었을 때·입장 전에 이미 있던 지목은 다시 안 돌린다
     else if (k && k !== seenPick) { seenPick = k; if (isFresh(state.pick.at)) runRoulette(state.pick); }
+    const w = state.show && state.show.k;
+    if (!ready.s || view !== 'main') seenShow = w;
+    else if (w && w !== seenShow) { seenShow = w; if (isFresh(state.show.at)) runShow(state.show); }
     ready.s = true; tick();
   }, redo(bad)));
   listenChat();
@@ -1065,7 +1080,17 @@ function layoutOf() {
 }
 function rowsOf(L) { return Math.max(3, Math.max(0, ...L.tables.map(t => t.y), L.door ? L.door.y : 0) + 2); }
 function seatCounts() { const c = {}; Object.keys(state.seats || {}).forEach(p => { if (P[p]) c[state.seats[p]] = (c[state.seats[p]] || 0) + 1; }); return c; }
+// 약도: 테이블마다 실제 가게 위치 r = [왼쪽, 위, 너비, 높이](%)가 있으면 칸 대신 그 자리에 그린다. 테이블을 새로 더하면 칸으로 돌아간다
+const isSketch = L => L.tables.every(t => t.r);
+function sketchHtml(L, o) {
+  const c = seatCounts(), at = r => 'left:' + r[0] + '%;top:' + r[1] + '%;width:' + r[2] + '%;height:' + r[3] + '%', pips = m => '<div class="pips">' + '<i></i>'.repeat(Math.min(6, m)) + '</div>';
+  return '<div class="sk">' + (L.marks || []).map(m => '<div class="mk' + (m.r[3] > m.r[2] ? ' v' : '') + '" style="' + at(m.r) + '">' + esc(m.t) + '</div>').join('') + L.tables.map(t => {
+    const n = c[t.id] || 0, k = o.edit || !state.seats ? t.cap : n, s = o.edit ? t.cap + '석' : state.seats ? n + '명' : '';
+    return '<div class="cell tb' + (o.mine === t.id ? ' me' : '') + (o.sel === t.id ? ' sel' : '') + '" data-t="' + t.id + '" style="' + at(t.r) + '">' + pips(Math.ceil(k / 2)) + '<div><b>' + t.id + '</b>' + (s ? '<span>' + s + '</span>' : '') + '</div>' + pips(Math.floor(k / 2)) + '</div>';
+  }).join('') + '</div>';
+}
 function mapHtml(L, o) {
+  if (isSketch(L)) return sketchHtml(L, o);
   const rows = o.edit ? rowsOf(L) : rowsOf(L) - 1, c = seatCounts(), at = {};
   L.tables.forEach(t => { at[t.x + ',' + t.y] = t; });
   let h = '<div class="map ' + (o.edit ? 'edit' : 'view') + '" style="grid-template-columns:repeat(' + L.cols + ',1fr)">';
@@ -1444,7 +1469,7 @@ $('r-notes').addEventListener('click', async e => {
 });
 
 // ── 랜덤 지목: 운영진이 뽑으면 state.pick 에 적고, 모든 폰이 같은 사람에서 멈춘다
-let seenPick = null, poolT = 0, rolling = false;
+let seenPick = null, seenShow = null, poolT = 0, rolling = false;
 // 뽑힌 사람은 state.picked 에 남겨서 관리 화면을 새로 열어도 또 안 뽑힌다
 const picked = () => (state.picked || []).filter(p => P[p]);
 const inPlay = t => people().filter(p => claims[p] && !isHost(p) && (!t || (typeof t === 'string' ? P[p].g === t : state.seats && state.seats[p] === t)));   // t = 0 전체, 숫자 테이블, '남' '여'
@@ -1482,6 +1507,42 @@ $('roul-go').addEventListener('click', async () => {
   catch (e) { toast('안 됐어요: ' + e.message); }
   setTimeout(() => { $('roul-go').disabled = false; renderPools(); }, 5500);
 });
+function confetti(st) {
+  if (navigator.vibrate) navigator.vibrate([40, 60, 120]);
+  if (reduce) return;
+  const cols = ['var(--acc)', 'var(--tx)', '#C99A45'];
+  for (let i = 0; i < 22; i++) {
+    const c = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 120;
+    c.className = 'cf'; c.style.background = cols[i % 3];
+    c.style.setProperty('--x', Math.cos(a) * d + 'px'); c.style.setProperty('--y', Math.sin(a) * d * .7 + 'px');
+    c.style.setProperty('--r', (Math.random() * 540 - 270) + 'deg');
+    st.appendChild(c); setTimeout(() => c.remove(), 1300);
+  }
+}
+// 최종 발표: 결과 탭에서 누르면 state.show {t, ids, k, at} 로 모두의 폰에 3, 2, 1 뒤 이름이 뜬다. 커플은 한 명씩
+function runShow(s) {
+  const ids = (s.ids || []).filter(p => P[p]), two = s.t === 'couple';
+  if (!ids.length || (two && ids.length < 2)) return;
+  endGame();
+  const R = $('roul');
+  R.classList.remove('hide');
+  R.innerHTML = '<p class="rl-top"><i class="ph-fill ' + (two ? 'ph-heart' : 'ph-star') + '"></i>' + (two ? '서로를 고른 두 사람' : '오늘의 베스트 드레서') + '</p>' +
+    '<div class="stage"><div class="names" id="sw"></div></div>' +
+    '<div class="info" id="rl-info"><div class="sub">' + (!two && ids.length > 1 ? '표가 똑같이 나왔어요' : '') + '</div>' + (ids.includes(mid) ? '<div class="me"><i class="ph-fill ph-star"></i>축하해요</div>' : '') + '</div>' +
+    '<button class="cta" id="roul-ok" style="visibility:hidden">확인</button>';
+  $('roul-ok').onclick = () => R.classList.add('hide');
+  const box = $('sw'), nm = p => '<div class="pop">' + esc(name(p)) + '</div>';
+  const steps = reduce ? [] : [3, 2, 1].map(n => [900, () => { box.innerHTML = '<div class="cnt num pop">' + n + '</div>'; }]);
+  if (two) steps.push([reduce ? 0 : 2000, () => { box.innerHTML = nm(ids[0]); }], [0, () => box.insertAdjacentHTML('beforeend', '<i class="ph-fill ph-heart pop"></i>' + nm(ids[1]))]);
+  else steps.push([0, () => { box.innerHTML = ids.map(nm).join(''); }]);
+  const next = () => {
+    if (!box.isConnected) return;   // 그 사이 다른 발표나 뽑기가 떴으면 그만
+    const [ms, f] = steps.shift(); f();
+    if (steps.length) return setTimeout(next, ms);
+    $('rl-info').classList.add('in'); $('roul-ok').style.visibility = ''; confetti(box.parentNode);
+  };
+  next();
+}
 // 슬롯머신 릴: 이름 띠가 굴러가다 가운데 금색 틀에 당첨자가 멈춘다. 모든 폰이 같은 pid 에서 멈춤
 function runRoulette(pk) {
   if (!P[pk.pid]) return; endGame();
@@ -1504,16 +1565,7 @@ function runRoulette(pk) {
   const land = () => {
     R.querySelector('.frame').classList.add('hit'); strip.querySelector('.w').classList.add('hit'); strip.classList.add('done');
     $('rl-info').classList.add('in'); $('roul-ok').style.visibility = '';
-    if (navigator.vibrate) navigator.vibrate([40, 60, 120]);
-    if (reduce) return;
-    const st = R.querySelector('.stage'), cols = ['var(--acc)', 'var(--tx)', '#C99A45'];
-    for (let i = 0; i < 22; i++) {
-      const c = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 120;
-      c.className = 'cf'; c.style.background = cols[i % 3];
-      c.style.setProperty('--x', Math.cos(a) * d + 'px'); c.style.setProperty('--y', Math.sin(a) * d * .7 + 'px');
-      c.style.setProperty('--r', (Math.random() * 540 - 270) + 'deg');
-      st.appendChild(c); setTimeout(() => c.remove(), 1300);
-    }
+    confetti(R.querySelector('.stage'));
   };
   if (reduce || !pool.length) { strip.style.transform = 'translateY(' + endY + 'px)'; return land(); }
   strip.classList.add('blur'); void strip.offsetHeight;   // 강제 리플로우로 시작 상태를 확정 (rAF 는 백그라운드 탭에서 멈춤)
@@ -1571,8 +1623,8 @@ function renderMap() {
   $('map-edit').innerHTML = mapHtml(lay, { edit: true, sel: selT });
   const st = lay.tables.find(t => t.id === selT);
   $('sel-box').innerHTML = st ? '<div class="step">' + st.id + '번 테이블 자리<div class="sb"><button data-d="-1" aria-label="자리 빼기">−</button><output>' + st.cap + '</output><button data-d="1" aria-label="자리 더하기">+</button></div></div>' : '';
-  $('door-tg').classList.toggle('on', doorMode);
-  $('edit-help').textContent = doorMode ? '입구 자리 빈칸을 눌러 주세요' : st ? '빈칸을 누르면 ' + st.id + '번이 그리로 옮겨져요' : '테이블을 누르고 빈칸을 누르면 옮겨져요. 가게 배치대로 맞춰 주세요';
+  $('door-tg').classList.toggle('on', doorMode); $('door-tg').classList.toggle('hide', isSketch(lay));
+  $('edit-help').textContent = isSketch(lay) ? '테이블을 누르면 자리 수를 바꿀 수 있어요' : doorMode ? '입구 자리 빈칸을 눌러 주세요' : st ? '빈칸을 누르면 ' + st.id + '번이 그리로 옮겨져요' : '테이블을 누르고 빈칸을 누르면 옮겨져요. 가게 배치대로 맞춰 주세요';
 }
 
 // 남 → 여 → 나머지 순으로, 한 명씩 '그 성별이 제일 덜 찬 테이블'(동점이면 전체가 덜 찬 곳)에 앉힌다.
@@ -1641,7 +1693,7 @@ $('roster').addEventListener('click', e => {
   personSel = b.dataset.p;
   $('ps-name').textContent = name(personSel) + ' 님';
   $('ps-sub').textContent = [sub(personSel), P[personSel].g, claims[personSel] ? '입장함' : '아직 안 들어옴'].filter(Boolean).join(', ');
-  $('ps-release').classList.toggle('hide', !claims[personSel]);
+  $('ps-release').classList.toggle('hide', !claims[personSel]); $('ps-help').classList.toggle('hide', !claims[personSel]);
   open('sh-person');
 });
 $('ps-x').addEventListener('click', () => close('sh-person'));
@@ -1781,6 +1833,15 @@ function rank(rows, crowd) {
     : '<p class="muted" style="grid-column:1/-1">아직 없어요</p>';
 }
 const liveVotes = () => Object.fromEntries(Object.entries(allVotes).filter(([p]) => P[p]));   // 명단에서 뺀 사람 표는 안 센다
+const shut = () => !!state.voteClosedAt && !state.voteOpen;   // 발표는 투표를 마감한 뒤에만
+const showBtn = (t, ids) => '<button class="cta acc wide" style="margin-top:12px" data-show="' + t + '" data-ids="' + esc(ids.join(' ')) + '"' + (shut() ? '' : ' disabled') + '>' + (shut() ? '모두의 폰에 발표하기' : '투표를 마감하면 발표할 수 있어요') + '</button>';
+$('p-res').addEventListener('click', async e => {
+  const b = e.target.closest('[data-show]'); if (!b) return;
+  const t = b.dataset.show, ids = shuffle(b.dataset.ids.split(' '));
+  if (!await ask(t === 'couple' ? ids.map(name).join(', ') + ' 님을 커플로 발표할까요? 모두의 폰에 이름이 떠요' : '베스트 드레서를 발표할까요? 모두의 폰에 ' + ids.map(name).join(', ') + ' 님 이름이 떠요', '발표하기')) return;
+  try { await setDoc(stateRef, { show: { t, ids, k: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: serverTimestamp() } }, { mergeFields: ['show'] }); }
+  catch (err) { toast('안 됐어요: ' + err.message); }
+});
 function renderRes() {
   const votes = liveVotes();
   const cs = couples(votes), inCouple = new Set(cs.flatMap(c => [c.a, c.b]));
@@ -1788,9 +1849,10 @@ function renderRes() {
   const crowd = new Set(crushRows.filter(([p, c]) => c >= 2 && !inCouple.has(p)).map(([p]) => p));
   $('r-couple').innerHTML = '<p class="muted">투표 ' + Object.keys(votes).length + '명</p>' + (cs.length ? cs.map(c =>
     '<div class="couple"><div class="pair">' + esc(name(c.a)) + ' ♥ ' + esc(name(c.b)) + '</div>' +
-    (c.rivals.length ? '<div class="rv">이 둘을 고른 사람 ' + c.rivals.length + '명 더: ' + c.rivals.map(r => esc(name(r)) + ' → ' + esc(name(votes[r].crush))).join(', ') + '</div>' : '') + '</div>').join('')
+    (c.rivals.length ? '<div class="rv">이 둘을 고른 사람 ' + c.rivals.length + '명 더: ' + c.rivals.map(r => esc(name(r)) + ' → ' + esc(name(votes[r].crush))).join(', ') + '</div>' : '') + showBtn('couple', [c.a, c.b]) + '</div>').join('')
     : '<p class="muted" style="margin-top:6px">아직 서로 고른 사람이 없어요</p>');
-  $('r-dresser').innerHTML = rank(tally(votes, 'dresser'));
+  const dr = tally(votes, 'dresser');
+  $('r-dresser').innerHTML = rank(dr) + (dr.length ? '<div style="grid-column:1/-1">' + showBtn('dresser', dr.filter(x => x[1] === dr[0][1]).map(x => x[0])) + '</div>' : '');
   $('r-crush').innerHTML = rank(crushRows, crowd);
   const to = Object.keys(votes).filter(p => votes[p].toCrush);
   $('r-to').innerHTML = to.length ? to.map(p => '<div class="msg"><div class="who2">' + esc(name(p)) + ' → ' + esc(name(votes[p].crush)) + '</div>' + esc(votes[p].toCrush) + '</div>').join('') : '<p class="muted">아직 없어요</p>';
